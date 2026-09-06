@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchOrders, updateOrder } from '@/api/admin';
+import { fetchOrders, retryFulfillment, updateOrder } from '@/api/admin';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/Modal';
 import {
@@ -38,6 +38,14 @@ function formatDate(iso: string): string {
   }
 }
 
+/** Retry is only meaningful while the order is still being fulfilled and something is left to dispatch. */
+function canRetryFulfillment(order: Order): boolean {
+  return (
+    (order.status === 'paid' || order.status === 'processing') &&
+    order.items.some((item) => !item.fulfillment_dispatched)
+  );
+}
+
 export function OrdersPage() {
   const { push } = useToast();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -48,6 +56,7 @@ export function OrdersPage() {
   const [draftStatus, setDraftStatus] = useState<OrderStatus>('pending');
   const [draftTracking, setDraftTracking] = useState('');
   const [saving, setSaving] = useState(false);
+  const [retrying, setRetrying] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -101,6 +110,21 @@ export function OrdersPage() {
       push(err instanceof Error ? err.message : 'Failed to update order', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleRetryFulfillment = async () => {
+    if (!selected) return;
+    setRetrying(true);
+    try {
+      const updated = await retryFulfillment(selected.id);
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setSelected(updated);
+      push('Fulfillment retried.', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to retry fulfillment', 'error');
+    } finally {
+      setRetrying(false);
     }
   };
 
@@ -193,14 +217,28 @@ export function OrdersPage() {
           title={`Order #${selected.id.slice(0, 8)}`}
           onClose={closeModal}
           footer={
-            <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={closeModal} disabled={saving}>
-                Cancel
-              </Button>
-              <Button onClick={handleSave} disabled={saving}>
-                {saving && <Spinner className="h-3.5 w-3.5" />}
-                Save changes
-              </Button>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                {canRetryFulfillment(selected) && (
+                  <Button
+                    variant="secondary"
+                    onClick={handleRetryFulfillment}
+                    disabled={retrying || saving}
+                  >
+                    {retrying && <Spinner className="h-3.5 w-3.5" />}
+                    Reintentar despacho
+                  </Button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Button variant="secondary" onClick={closeModal} disabled={saving}>
+                  Cancel
+                </Button>
+                <Button onClick={handleSave} disabled={saving}>
+                  {saving && <Spinner className="h-3.5 w-3.5" />}
+                  Save changes
+                </Button>
+              </div>
             </div>
           }
         >
@@ -258,6 +296,7 @@ export function OrdersPage() {
                     <th className="pb-1 font-medium text-right">Qty</th>
                     <th className="pb-1 font-medium text-right">Unit price</th>
                     <th className="pb-1 font-medium text-right">Subtotal</th>
+                    <th className="pb-1 font-medium text-right">Fulfillment</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
@@ -268,6 +307,11 @@ export function OrdersPage() {
                       <td className="py-1.5 text-right text-surface-600">{formatMoney(item.unit_price)}</td>
                       <td className="py-1.5 text-right font-medium text-surface-800">
                         {formatMoney(item.unit_price * item.quantity)}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        <Badge tone={item.fulfillment_dispatched ? 'success' : 'warning'}>
+                          {item.fulfillment_dispatched ? 'Despachado' : 'Pendiente'}
+                        </Badge>
                       </td>
                     </tr>
                   ))}

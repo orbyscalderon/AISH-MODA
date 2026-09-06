@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { fetchApiLogs } from '@/api/admin';
+import { fetchApiLogs, triggerProductSync, triggerStockSync } from '@/api/admin';
+import { useToast } from '@/context/ToastContext';
 import { Badge, Button, EmptyState, ErrorBanner, PageHeader, Panel, Select, Spinner } from '@/components/ui';
 import type { ApiLog, ApiLogStatus } from '@/types';
 
@@ -16,6 +17,7 @@ function formatTimestamp(iso: string): string {
 }
 
 export function ApiHealthPage() {
+  const { push } = useToast();
   const [logs, setLogs] = useState<ApiLog[]>([]);
   const [provider, setProvider] = useState('');
   const [status, setStatus] = useState<ApiLogStatus | ''>('');
@@ -24,6 +26,8 @@ export function ApiHealthPage() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [syncingProducts, setSyncingProducts] = useState(false);
+  const [syncingStock, setSyncingStock] = useState(false);
 
   const load = useCallback(async (opts?: { silent?: boolean }) => {
     if (!opts?.silent) setLoading(true);
@@ -61,6 +65,30 @@ export function ApiHealthPage() {
 
   const errorCount = logs.filter((l) => l.status === 'error').length;
 
+  const handleSyncProducts = async () => {
+    setSyncingProducts(true);
+    try {
+      const res = await triggerProductSync();
+      push(res.message || 'Catalog sync queued.', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to queue catalog sync', 'error');
+    } finally {
+      setSyncingProducts(false);
+    }
+  };
+
+  const handleSyncStock = async () => {
+    setSyncingStock(true);
+    try {
+      const res = await triggerStockSync();
+      push(res.message || 'Stock sync queued.', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to queue stock sync', 'error');
+    } finally {
+      setSyncingStock(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -84,6 +112,21 @@ export function ApiHealthPage() {
           </>
         }
       />
+
+      <Panel className="mb-4 flex flex-wrap items-center gap-3 p-4">
+        <p className="text-xs font-medium text-surface-600">Manual sync</p>
+        <Button size="sm" variant="secondary" onClick={handleSyncProducts} disabled={syncingProducts}>
+          {syncingProducts && <Spinner className="h-3.5 w-3.5" />}
+          Sincronizar catálogo ahora
+        </Button>
+        <Button size="sm" variant="secondary" onClick={handleSyncStock} disabled={syncingStock}>
+          {syncingStock && <Spinner className="h-3.5 w-3.5" />}
+          Sincronizar stock ahora
+        </Button>
+        <p className="text-xs text-surface-400">
+          Queues an immediate background task instead of waiting for the scheduled run.
+        </p>
+      </Panel>
 
       <Panel className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <div className="w-44">

@@ -4,6 +4,7 @@ import { Navbar } from './components/layout/Navbar'
 import { Footer } from './components/layout/Footer'
 import { CartDrawer } from './components/layout/CartDrawer'
 import { ProtectedRoute } from './components/layout/ProtectedRoute'
+import { VerificationBanner } from './components/layout/VerificationBanner'
 import { Home } from './pages/Home'
 import { ProductDetail } from './pages/ProductDetail'
 import { CartPage } from './pages/CartPage'
@@ -13,8 +14,11 @@ import { LoginPage } from './pages/LoginPage'
 import { RegisterPage } from './pages/RegisterPage'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage'
 import { ResetPasswordPage } from './pages/ResetPasswordPage'
+import { VerifyEmailPage } from './pages/VerifyEmailPage'
 import { AccountOrdersPage } from './pages/AccountOrdersPage'
 import { OrderDetailPage } from './pages/OrderDetailPage'
+import { TermsPage } from './pages/TermsPage'
+import { PrivacyPage } from './pages/PrivacyPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 
 function ScrollToTop() {
@@ -29,6 +33,7 @@ function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <ScrollToTop />
+      <VerificationBanner />
       <Navbar />
       <CartDrawer />
       <main className="flex-1">
@@ -56,6 +61,9 @@ function App() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
+          <Route path="/terms" element={<TermsPage />} />
+          <Route path="/privacy" element={<PrivacyPage />} />
           <Route
             path="/account/orders"
             element={

@@ -103,6 +103,8 @@ export interface OrderItem {
   variant_id: string;
   quantity: number;
   unit_price: number;
+  /** True once this item's supplier fulfillment call has succeeded — retry only touches false items. */
+  fulfillment_dispatched: boolean;
 }
 
 export interface Order {
@@ -160,6 +162,33 @@ export interface ProductListParams {
   source?: ProductSource;
   page?: number;
   page_size?: number;
+}
+
+/** One row of the `variants` array in POST /admin/products (manual product creation). */
+export interface ManualVariantCreatePayload {
+  sku: string;
+  size?: string;
+  color?: string;
+  shade?: string;
+  /** Sent as a decimal string, same as sale_price — no automatic margin calculation. */
+  cost_price: string;
+  sale_price: string;
+  stock: number;
+  image_url?: string;
+}
+
+/** POST /admin/products body — creates a manually-sourced product (source becomes "manual"). */
+export interface ManualProductCreatePayload {
+  title: string;
+  description?: string;
+  brand?: string;
+  category_id?: string | null;
+  variants: ManualVariantCreatePayload[];
+}
+
+/** 202 response from POST /admin/sync/products and POST /admin/sync/stock. */
+export interface SyncTriggerResponse {
+  message: string;
 }
 
 export interface ApiError {

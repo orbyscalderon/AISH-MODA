@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
-import { ApiError, checkout, validateCart } from '../lib/api'
+import { ApiError, checkout, resendVerification, validateCart } from '../lib/api'
 import type { CartValidateResponse, ShippingAddress } from '../types'
 import { formatPrice } from '../lib/format'
 import { Spinner } from '../components/ui/Spinner'
@@ -33,6 +34,7 @@ function validateAddress(addr: ShippingAddress): Partial<Record<keyof ShippingAd
 }
 
 export function CheckoutPage() {
+  const { user } = useAuth()
   const { items, clearCart } = useCart()
   const [searchParams, setSearchParams] = useSearchParams()
 
@@ -44,7 +46,19 @@ export function CheckoutPage() {
   const [errors, setErrors] = useState<Partial<Record<keyof ShippingAddress, string>>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [needsVerification, setNeedsVerification] = useState(false)
+  const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle')
   const [showCanceledNotice, setShowCanceledNotice] = useState(searchParams.get('canceled') === '1')
+
+  async function handleResendVerification() {
+    if (!user) return
+    setResendState('sending')
+    try {
+      await resendVerification(user.email)
+    } finally {
+      setResendState('sent')
+    }
+  }
 
   function dismissCanceledNotice() {
     setShowCanceledNotice(false)
@@ -84,6 +98,7 @@ export function CheckoutPage() {
     if (!validation || validation.lines.length === 0) return
 
     setSubmitError(null)
+    setNeedsVerification(false)
     setIsSubmitting(true)
     try {
       const { checkout_url } = await checkout({
@@ -97,6 +112,9 @@ export function CheckoutPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 502) {
         setSubmitError('No pudimos conectar con la pasarela de pago. Inténtalo de nuevo en unos minutos.')
+      } else if (err instanceof ApiError && err.status === 403) {
+        setSubmitError(err.message || 'Debes confirmar tu correo antes de poder comprar.')
+        setNeedsVerification(true)
       } else {
         setSubmitError(err instanceof Error ? err.message : 'No se pudo completar el pedido.')
       }
@@ -212,7 +230,25 @@ export function CheckoutPage() {
             </p>
           </section>
 
-          {submitError && <div className="rounded-lg bg-blush-50 px-4 py-2.5 text-sm text-blush-700">{submitError}</div>}
+          {submitError && (
+            <div className="rounded-lg bg-blush-50 px-4 py-2.5 text-sm text-blush-700">
+              <p>{submitError}</p>
+              {needsVerification && (
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resendState === 'sending' || resendState === 'sent'}
+                  className="mt-2 font-medium text-blush-800 underline hover:no-underline disabled:no-underline disabled:opacity-70"
+                >
+                  {resendState === 'sent'
+                    ? 'Correo de confirmación enviado. Revisa tu bandeja de entrada.'
+                    : resendState === 'sending'
+                      ? 'Enviando...'
+                      : 'Reenviar correo de confirmación'}
+                </button>
+              )}
+            </div>
+          )}
 
           <button
             type="submit"

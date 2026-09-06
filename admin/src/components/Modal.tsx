@@ -5,11 +5,14 @@ export function Modal({
   onClose,
   children,
   footer,
+  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
+  /** Use a wider (max-w-4xl) dialog for content like multi-column row editors. */
+  wide?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -22,7 +25,7 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 px-4">
       <div
-        className="max-h-[85vh] w-full max-w-2xl overflow-hidden rounded-lg bg-white shadow-xl"
+        className={`max-h-[85vh] w-full overflow-hidden rounded-lg bg-white shadow-xl ${wide ? 'max-w-4xl' : 'max-w-2xl'}`}
         role="dialog"
         aria-modal="true"
       >

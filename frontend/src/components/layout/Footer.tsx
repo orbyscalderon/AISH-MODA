@@ -44,11 +44,22 @@ export function Footer() {
             <li>Envíos y entregas</li>
             <li>Guía de tallas</li>
             <li>Cambios y devoluciones</li>
+            <li>
+              <Link to="/terms" className="hover:text-blush-600">Términos y condiciones</Link>
+            </li>
+            <li>
+              <Link to="/privacy" className="hover:text-blush-600">Política de privacidad</Link>
+            </li>
           </ul>
         </div>
       </div>
       <div className="border-t border-ink-100 py-4 text-center text-xs text-ink-400">
-        © {new Date().getFullYear()} Tienda Abelina. Todos los derechos reservados.
+        <p>© {new Date().getFullYear()} Tienda Abelina. Todos los derechos reservados.</p>
+        <p className="mt-1 space-x-3">
+          <Link to="/terms" className="hover:text-blush-600">Términos</Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/privacy" className="hover:text-blush-600">Privacidad</Link>
+        </p>
       </div>
     </footer>
   )

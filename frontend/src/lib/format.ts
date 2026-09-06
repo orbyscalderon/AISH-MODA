@@ -28,6 +28,7 @@ export const SOURCE_LABELS: Record<string, string> = {
 
 export const STATUS_LABELS: Record<string, string> = {
   pending: 'Pendiente',
+  paid: 'Pagado',
   processing: 'En proceso',
   shipped: 'Enviado',
   delivered: 'Entregado',

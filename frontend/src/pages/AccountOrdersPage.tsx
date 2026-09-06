@@ -8,6 +8,7 @@ import { EmptyState } from '../components/ui/EmptyState'
 
 const STATUS_STYLES: Record<string, string> = {
   pending: 'bg-amber-50 text-amber-700',
+  paid: 'bg-violet-50 text-violet-700',
   processing: 'bg-sky-50 text-sky-700',
   shipped: 'bg-indigo-50 text-indigo-700',
   delivered: 'bg-emerald-50 text-emerald-700',

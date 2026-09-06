@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchProducts } from '@/api/products';
 import { fetchCategories, flattenCategories } from '@/api/categories';
+import { createManualProduct } from '@/api/admin';
+import { useToast } from '@/context/ToastContext';
+import { Modal } from '@/components/Modal';
 import {
   Badge,
   Button,
@@ -12,8 +15,14 @@ import {
   Panel,
   Select,
   Spinner,
+  Textarea,
 } from '@/components/ui';
-import type { FlatCategory, ProductOut, ProductStatus } from '@/types';
+import type {
+  FlatCategory,
+  ManualVariantCreatePayload,
+  ProductOut,
+  ProductStatus,
+} from '@/types';
 
 const PAGE_SIZE = 20;
 
@@ -23,8 +32,37 @@ const statusTone: Record<ProductStatus, 'neutral' | 'success' | 'error' | 'warni
   out_of_stock: 'warning',
 };
 
+interface ManualVariantRow {
+  key: string;
+  sku: string;
+  size: string;
+  color: string;
+  shade: string;
+  cost_price: string;
+  sale_price: string;
+  stock: string;
+  image_url: string;
+}
+
+let manualRowSeq = 0;
+function emptyManualVariantRow(): ManualVariantRow {
+  manualRowSeq += 1;
+  return {
+    key: `row-${manualRowSeq}`,
+    sku: '',
+    size: '',
+    color: '',
+    shade: '',
+    cost_price: '',
+    sale_price: '',
+    stock: '',
+    image_url: '',
+  };
+}
+
 export function ProductsPage() {
   const navigate = useNavigate();
+  const { push } = useToast();
   const [products, setProducts] = useState<ProductOut[]>([]);
   const [categories, setCategories] = useState<FlatCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -34,6 +72,16 @@ export function ProductsPage() {
   const [categoryId, setCategoryId] = useState('');
   const [brand, setBrand] = useState('');
   const [page, setPage] = useState(1);
+
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualTitle, setManualTitle] = useState('');
+  const [manualDescription, setManualDescription] = useState('');
+  const [manualBrand, setManualBrand] = useState('');
+  const [manualCategoryId, setManualCategoryId] = useState('');
+  const [manualVariants, setManualVariants] = useState<ManualVariantRow[]>([
+    emptyManualVariantRow(),
+  ]);
+  const [creatingManual, setCreatingManual] = useState(false);
 
   const categoryNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -83,11 +131,109 @@ export function ProductsPage() {
     navigate(`/products/${product.id}`);
   };
 
+  const resetManualForm = () => {
+    setManualTitle('');
+    setManualDescription('');
+    setManualBrand('');
+    setManualCategoryId('');
+    setManualVariants([emptyManualVariantRow()]);
+  };
+
+  const openManualModal = () => {
+    resetManualForm();
+    setManualOpen(true);
+  };
+
+  const closeManualModal = () => {
+    if (creatingManual) return;
+    setManualOpen(false);
+  };
+
+  const addManualVariantRow = () => {
+    setManualVariants((prev) => [...prev, emptyManualVariantRow()]);
+  };
+
+  const removeManualVariantRow = (key: string) => {
+    setManualVariants((prev) => (prev.length <= 1 ? prev : prev.filter((r) => r.key !== key)));
+  };
+
+  const setManualVariantField = (key: string, field: keyof ManualVariantRow, value: string) => {
+    setManualVariants((prev) => prev.map((r) => (r.key === key ? { ...r, [field]: value } : r)));
+  };
+
+  const handleCreateManual = async () => {
+    if (!manualTitle.trim()) {
+      push('Title is required.', 'error');
+      return;
+    }
+    if (manualVariants.length === 0) {
+      push('Add at least one variant.', 'error');
+      return;
+    }
+
+    const variantsPayload: ManualVariantCreatePayload[] = [];
+    for (const row of manualVariants) {
+      if (!row.sku.trim()) {
+        push('Every variant needs a SKU.', 'error');
+        return;
+      }
+      const cost = Number(row.cost_price);
+      if (row.cost_price.trim() === '' || Number.isNaN(cost) || cost < 0) {
+        push(`Enter a valid cost price for SKU ${row.sku}.`, 'error');
+        return;
+      }
+      const sale = Number(row.sale_price);
+      if (row.sale_price.trim() === '' || Number.isNaN(sale) || sale < 0) {
+        push(`Enter a valid sale price for SKU ${row.sku}.`, 'error');
+        return;
+      }
+      const stock = Number(row.stock);
+      if (row.stock.trim() === '' || !Number.isInteger(stock) || stock < 0) {
+        push(`Enter a valid non-negative whole number for stock on SKU ${row.sku}.`, 'error');
+        return;
+      }
+      variantsPayload.push({
+        sku: row.sku.trim(),
+        size: row.size.trim() || undefined,
+        color: row.color.trim() || undefined,
+        shade: row.shade.trim() || undefined,
+        cost_price: row.cost_price.trim(),
+        sale_price: row.sale_price.trim(),
+        stock,
+        image_url: row.image_url.trim() || undefined,
+      });
+    }
+
+    setCreatingManual(true);
+    try {
+      const product = await createManualProduct({
+        title: manualTitle.trim(),
+        description: manualDescription.trim() || undefined,
+        brand: manualBrand.trim() || undefined,
+        category_id: manualCategoryId || null,
+        variants: variantsPayload,
+      });
+      push(`Product "${product.title}" created.`, 'success');
+      setManualOpen(false);
+      resetManualForm();
+      navigate(`/products/${product.id}`);
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to create product', 'error');
+    } finally {
+      setCreatingManual(false);
+    }
+  };
+
   return (
     <div>
       <PageHeader
         title="Products"
         description="Search the catalog to edit an existing product's details, category, status, or variants."
+        actions={
+          <Button size="sm" onClick={openManualModal}>
+            Nuevo producto manual
+          </Button>
+        }
       />
 
       <Panel className="mb-6 p-4">
@@ -229,6 +375,189 @@ export function ProductsPage() {
             </Button>
           </div>
         </div>
+      )}
+
+      {manualOpen && (
+        <Modal
+          title="Nuevo producto manual"
+          onClose={closeManualModal}
+          wide
+          footer={
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={closeManualModal} disabled={creatingManual}>
+                Cancel
+              </Button>
+              <Button onClick={handleCreateManual} disabled={creatingManual}>
+                {creatingManual && <Spinner className="h-3.5 w-3.5" />}
+                Create product
+              </Button>
+            </div>
+          }
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleCreateManual();
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Title</label>
+              <Input value={manualTitle} onChange={(e) => setManualTitle(e.target.value)} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Description</label>
+              <Textarea
+                rows={3}
+                value={manualDescription}
+                onChange={(e) => setManualDescription(e.target.value)}
+                placeholder="Optional"
+              />
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Brand</label>
+                <Input
+                  value={manualBrand}
+                  onChange={(e) => setManualBrand(e.target.value)}
+                  placeholder="Optional"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Category</label>
+                <Select
+                  value={manualCategoryId}
+                  onChange={(e) => setManualCategoryId(e.target.value)}
+                >
+                  <option value="">No category</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {'— '.repeat(c.depth)}
+                      {c.name}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+
+            <div className="border-t border-surface-100 pt-4">
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-xs font-medium text-surface-600">
+                  Variants ({manualVariants.length})
+                </p>
+                <Button size="sm" variant="secondary" type="button" onClick={addManualVariantRow}>
+                  + Add variant
+                </Button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-xs">
+                  <thead className="text-left text-surface-400">
+                    <tr>
+                      <th className="pb-1 pr-2 font-medium">SKU</th>
+                      <th className="pb-1 pr-2 font-medium">Size</th>
+                      <th className="pb-1 pr-2 font-medium">Color</th>
+                      <th className="pb-1 pr-2 font-medium">Shade</th>
+                      <th className="pb-1 pr-2 font-medium">Cost price</th>
+                      <th className="pb-1 pr-2 font-medium">Sale price</th>
+                      <th className="pb-1 pr-2 font-medium">Stock</th>
+                      <th className="pb-1 pr-2 font-medium">Image URL</th>
+                      <th className="pb-1 font-medium text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-surface-100">
+                    {manualVariants.map((row) => (
+                      <tr key={row.key}>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            className="w-24"
+                            value={row.sku}
+                            onChange={(e) => setManualVariantField(row.key, 'sku', e.target.value)}
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            className="w-16"
+                            value={row.size}
+                            onChange={(e) => setManualVariantField(row.key, 'size', e.target.value)}
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            className="w-20"
+                            value={row.color}
+                            onChange={(e) => setManualVariantField(row.key, 'color', e.target.value)}
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            className="w-20"
+                            value={row.shade}
+                            onChange={(e) => setManualVariantField(row.key, 'shade', e.target.value)}
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            className="w-20"
+                            value={row.cost_price}
+                            onChange={(e) =>
+                              setManualVariantField(row.key, 'cost_price', e.target.value)
+                            }
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            className="w-20"
+                            value={row.sale_price}
+                            onChange={(e) =>
+                              setManualVariantField(row.key, 'sale_price', e.target.value)
+                            }
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            type="number"
+                            min={0}
+                            step="1"
+                            className="w-16"
+                            value={row.stock}
+                            onChange={(e) => setManualVariantField(row.key, 'stock', e.target.value)}
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Input
+                            className="w-36"
+                            value={row.image_url}
+                            onChange={(e) =>
+                              setManualVariantField(row.key, 'image_url', e.target.value)
+                            }
+                            placeholder="https://…"
+                          />
+                        </td>
+                        <td className="py-1.5 text-right">
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            type="button"
+                            disabled={manualVariants.length <= 1}
+                            onClick={() => removeManualVariantRow(row.key)}
+                          >
+                            Remove
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

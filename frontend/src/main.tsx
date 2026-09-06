@@ -4,7 +4,10 @@ import { BrowserRouter } from 'react-router-dom'
 import App from './App.tsx'
 import { AuthProvider } from './context/AuthContext.tsx'
 import { CartProvider } from './context/CartContext.tsx'
+import { initAnalytics } from './lib/analytics'
 import './index.css'
+
+initAnalytics()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

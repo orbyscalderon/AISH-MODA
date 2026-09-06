@@ -1,6 +1,6 @@
 export type ProductSource = 'aliexpress' | 'amazon' | 'shein' | 'ebay' | 'manual'
 export type ProductStatus = 'active' | 'inactive' | 'out_of_stock'
-export type OrderStatus = 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | string
+export type OrderStatus = 'pending' | 'paid' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | string
 
 export interface Variant {
   id: number
@@ -39,6 +39,7 @@ export interface User {
   full_name?: string | null
   is_active: boolean
   is_admin: boolean
+  is_verified: boolean
 }
 
 export interface AuthResponse {

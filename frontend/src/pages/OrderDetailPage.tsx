@@ -1,16 +1,20 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { fetchOrder } from '../lib/api'
+import { ApiError, cancelOrder, fetchOrder } from '../lib/api'
 import type { Order } from '../types'
 import { formatDate, formatPrice, STATUS_LABELS } from '../lib/format'
-import { FullPageSpinner } from '../components/ui/Spinner'
+import { FullPageSpinner, Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
+
+const CANCELLABLE_STATUSES = ['pending', 'paid', 'processing']
 
 export function OrderDetailPage() {
   const { id } = useParams<{ id: string }>()
   const [order, setOrder] = useState<Order | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isCancelling, setIsCancelling] = useState(false)
+  const [cancelError, setCancelError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -19,6 +23,29 @@ export function OrderDetailPage() {
       .catch((err) => setError(err?.message ?? 'No se pudo cargar el pedido.'))
       .finally(() => setIsLoading(false))
   }, [id])
+
+  async function handleCancel() {
+    if (!order) return
+    const confirmed = window.confirm(
+      '¿Seguro que deseas cancelar este pedido? Esta acción no se puede deshacer y, si ya fue pagado, iniciará un reembolso.',
+    )
+    if (!confirmed) return
+
+    setCancelError(null)
+    setIsCancelling(true)
+    try {
+      const updated = await cancelOrder(order.id)
+      setOrder(updated)
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 502 || err.status === 503)) {
+        setCancelError('No pudimos procesar el reembolso. Contacta a soporte.')
+      } else {
+        setCancelError(err instanceof Error ? err.message : 'No se pudo cancelar el pedido.')
+      }
+    } finally {
+      setIsCancelling(false)
+    }
+  }
 
   if (isLoading) return <FullPageSpinner />
 
@@ -51,6 +78,18 @@ export function OrderDetailPage() {
         </span>
       </div>
       <p className="mt-1 text-sm text-ink-500">Realizado el {formatDate(order.created_at)}</p>
+
+      {cancelError && (
+        <div className="mt-4 rounded-lg bg-blush-50 px-4 py-2.5 text-sm text-blush-700">{cancelError}</div>
+      )}
+
+      {CANCELLABLE_STATUSES.includes(order.status) && (
+        <div className="mt-4">
+          <button type="button" onClick={handleCancel} disabled={isCancelling} className="btn-outline">
+            {isCancelling ? <Spinner /> : 'Cancelar pedido'}
+          </button>
+        </div>
+      )}
 
       {order.tracking_number && (
         <div className="mt-6 rounded-xl border border-ink-100 bg-white p-4 text-sm">

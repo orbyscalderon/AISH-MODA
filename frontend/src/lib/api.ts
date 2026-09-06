@@ -140,6 +140,24 @@ export async function resetPassword(token: string, newPassword: string): Promise
   }
 }
 
+export async function verifyEmail(token: string): Promise<{ message: string }> {
+  try {
+    const { data } = await api.post<{ message: string }>('/auth/verify-email', { token })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function resendVerification(email: string): Promise<{ message: string }> {
+  try {
+    const { data } = await api.post<{ message: string }>('/auth/resend-verification', { email })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
 // ---------- Catalog ----------
 
 export async function fetchProducts(filters: ProductFilters): Promise<Product[]> {
@@ -219,6 +237,15 @@ export async function fetchOrders(): Promise<Order[]> {
 export async function fetchOrder(id: number | string): Promise<Order> {
   try {
     const { data } = await api.get<Order>(`/orders/${id}`)
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function cancelOrder(id: number | string): Promise<Order> {
+  try {
+    const { data } = await api.post<Order>(`/orders/${id}/cancel`)
     return data
   } catch (err) {
     throw extractMessage(err)
