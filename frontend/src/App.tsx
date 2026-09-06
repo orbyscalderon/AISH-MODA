@@ -1,0 +1,79 @@
+import { Route, Routes, useLocation } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Navbar } from './components/layout/Navbar'
+import { Footer } from './components/layout/Footer'
+import { CartDrawer } from './components/layout/CartDrawer'
+import { ProtectedRoute } from './components/layout/ProtectedRoute'
+import { Home } from './pages/Home'
+import { ProductDetail } from './pages/ProductDetail'
+import { CartPage } from './pages/CartPage'
+import { CheckoutPage } from './pages/CheckoutPage'
+import { OrderConfirmationPage } from './pages/OrderConfirmationPage'
+import { LoginPage } from './pages/LoginPage'
+import { RegisterPage } from './pages/RegisterPage'
+import { AccountOrdersPage } from './pages/AccountOrdersPage'
+import { OrderDetailPage } from './pages/OrderDetailPage'
+import { NotFoundPage } from './pages/NotFoundPage'
+
+function ScrollToTop() {
+  const { pathname } = useLocation()
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [pathname])
+  return null
+}
+
+function App() {
+  return (
+    <div className="flex min-h-screen flex-col">
+      <ScrollToTop />
+      <Navbar />
+      <CartDrawer />
+      <main className="flex-1">
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/product/:id" element={<ProductDetail />} />
+          <Route path="/cart" element={<CartPage />} />
+          <Route
+            path="/checkout"
+            element={
+              <ProtectedRoute>
+                <CheckoutPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/order-confirmation/:id"
+            element={
+              <ProtectedRoute>
+                <OrderConfirmationPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route
+            path="/account/orders"
+            element={
+              <ProtectedRoute>
+                <AccountOrdersPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/account/orders/:id"
+            element={
+              <ProtectedRoute>
+                <OrderDetailPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </main>
+      <Footer />
+    </div>
+  )
+}
+
+export default App

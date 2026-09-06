@@ -1,0 +1,7 @@
+tienda.example.com {
+    reverse_proxy frontend:80
+}
+
+admin.tienda.example.com {
+    reverse_proxy admin:80
+}

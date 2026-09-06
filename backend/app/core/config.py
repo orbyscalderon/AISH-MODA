@@ -1,0 +1,58 @@
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    PROJECT_NAME: str = "Tienda Abelina"
+    API_V1_PREFIX: str = "/api/v1"
+
+    DATABASE_URL: str
+    REDIS_URL: str = "redis://localhost:6379/0"
+    # Separate from REDIS_URL on purpose: rate limiting doesn't need to share Redis
+    # with the Celery broker, and defaulting to in-process memory means the API
+    # still works (single-process/dev) without Redis running at all. Point this at
+    # a real redis:// URI in production so limits are enforced across all workers.
+    RATE_LIMIT_STORAGE_URI: str = "memory://"
+
+    SECRET_KEY: str
+    CREDENTIALS_ENCRYPTION_KEY: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24
+
+    ALIEXPRESS_APP_KEY: str | None = None
+    ALIEXPRESS_APP_SECRET: str | None = None
+    AMAZON_ACCESS_KEY: str | None = None
+    AMAZON_SECRET_KEY: str | None = None
+    AMAZON_PARTNER_TAG: str | None = None
+    RAPIDAPI_KEY: str | None = None
+
+    STRIPE_SECRET_KEY: str | None = None
+    STRIPE_WEBHOOK_SECRET: str | None = None
+    # Where Stripe Checkout sends the customer back after paying/canceling.
+    FRONTEND_URL: str = "http://localhost:5180"
+    # Where password-reset emails link to (the storefront's reset-password page).
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str | None = None
+    SMTP_PASSWORD: str | None = None
+    SMTP_FROM_EMAIL: str = "no-reply@tiendaabelina.com"
+    SMTP_USE_TLS: bool = True
+
+    DEFAULT_MARGIN_PERCENT: float = 30.0
+    DEFAULT_SHIPPING_COST: float = 0.0
+    DEFAULT_TAX_PERCENT: float = 0.0
+    BASE_CURRENCY: str = "USD"
+    STORE_CURRENCY: str = "USD"
+
+    CORS_ORIGINS: list[str] = ["*"]
+
+    @property
+    def SYNC_DATABASE_URL(self) -> str:
+        return self.DATABASE_URL.replace("+asyncpg", "+psycopg2")
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

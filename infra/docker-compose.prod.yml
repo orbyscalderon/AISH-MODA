@@ -1,0 +1,43 @@
+services:
+  db:
+    restart: unless-stopped
+    ports: []
+
+  redis:
+    restart: unless-stopped
+    ports: []
+
+  backend:
+    restart: unless-stopped
+    volumes: []
+    ports: []
+
+  celery_worker:
+    restart: unless-stopped
+    volumes: []
+
+  celery_beat:
+    restart: unless-stopped
+    volumes: []
+
+  frontend:
+    restart: unless-stopped
+
+  admin:
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+    depends_on:
+      - frontend
+      - admin
+
+volumes:
+  caddy_data:

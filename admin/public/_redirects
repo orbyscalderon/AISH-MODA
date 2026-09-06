@@ -1,0 +1,8 @@
+# Cloudflare Pages: proxy /api/* to the Railway backend so the browser only ever
+# talks to this one origin (no CORS, and the backend URL stays out of client code).
+# Replace with the real Railway backend URL before deploying.
+/api/*  https://tienda-abelina-backend.up.railway.app/api/:splat  200
+
+# SPA fallback: any other path refreshed directly serves index.html so React
+# Router can take over client-side.
+/*  /index.html  200
