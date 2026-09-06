@@ -33,3 +33,14 @@ async def get_current_admin(user: User = Depends(get_current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required")
     return user
+
+
+async def get_current_verified_user(user: User = Depends(get_current_user)) -> User:
+    """Login stays open to unverified accounts (less friction), but real money
+    (checkout) requires a confirmed email first."""
+    if not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Debes confirmar tu correo antes de poder comprar. Revisa tu bandeja de entrada.",
+        )
+    return user

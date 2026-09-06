@@ -52,6 +52,7 @@ async def _handle_payment_confirmed(db: AsyncSession, session: dict) -> None:
         return
 
     order.status = OrderStatus.paid
+    order.stripe_payment_intent_id = session.get("payment_intent")
     await db.commit()
 
     for order_item in order.items:
@@ -61,7 +62,8 @@ async def _handle_payment_confirmed(db: AsyncSession, session: dict) -> None:
         # customer's confirmation - dispatch_order_item already logs failures to
         # api_sync_logs and falls back to a manual-notification strategy instead
         # of raising, so this loop always completes.
-        await dispatch_order_item(db, product, order, order_item.quantity)
+        result = await dispatch_order_item(db, product, order, order_item.quantity)
+        order_item.fulfillment_dispatched = result.succeeded
 
     order.status = OrderStatus.processing
     await db.commit()

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useCart } from '../context/CartContext'
 import { ApiError, checkout, validateCart } from '../lib/api'
 import type { CartValidateResponse, ShippingAddress } from '../types'
@@ -34,7 +34,6 @@ function validateAddress(addr: ShippingAddress): Partial<Record<keyof ShippingAd
 
 export function CheckoutPage() {
   const { items, clearCart } = useCart()
-  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [validation, setValidation] = useState<CartValidateResponse | null>(null)
@@ -129,6 +128,20 @@ export function CheckoutPage() {
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
       <h1 className="font-display text-3xl text-ink-900">Finalizar compra</h1>
 
+      {showCanceledNotice && (
+        <div className="mt-6 flex items-start justify-between gap-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">
+          <span>El pago fue cancelado. Tu carrito sigue intacto, puedes intentarlo de nuevo cuando quieras.</span>
+          <button
+            type="button"
+            onClick={dismissCanceledNotice}
+            className="shrink-0 text-amber-700 hover:text-amber-900"
+            aria-label="Cerrar aviso"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_360px]">
         <form onSubmit={handleSubmit} className="space-y-8">
           <section>
@@ -193,30 +206,9 @@ export function CheckoutPage() {
           </section>
 
           <section>
-            <h2 className="font-display text-lg text-ink-900">Método de pago</h2>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {(
-                [
-                  { id: 'card' as const, label: 'Tarjeta de crédito/débito' },
-                  { id: 'paypal' as const, label: 'PayPal' },
-                ]
-              ).map((method) => (
-                <button
-                  key={method.id}
-                  type="button"
-                  onClick={() => setPaymentMethod(method.id)}
-                  className={`rounded-xl border px-4 py-4 text-left text-sm font-medium transition-colors ${
-                    paymentMethod === method.id
-                      ? 'border-blush-500 bg-blush-50 text-blush-700'
-                      : 'border-ink-200 text-ink-600 hover:border-blush-300'
-                  }`}
-                >
-                  {method.label}
-                </button>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-ink-400">
-              Este es un entorno de demostración: no se procesará ningún cargo real.
+            <h2 className="font-display text-lg text-ink-900">Pago</h2>
+            <p className="mt-2 text-sm text-ink-500">
+              Al confirmar tu pedido te llevaremos a la página de pago segura de Stripe para completar el cobro.
             </p>
           </section>
 

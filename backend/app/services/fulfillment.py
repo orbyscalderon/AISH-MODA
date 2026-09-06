@@ -21,9 +21,14 @@ AFFILIATE_LINK_TEMPLATES = {
 
 
 class FulfillmentResult:
-    def __init__(self, strategy: str, detail: str):
+    def __init__(self, strategy: str, detail: str, succeeded: bool = True):
         self.strategy = strategy
         self.detail = detail
+        # False only when the real dispatch attempt raised and this is the
+        # manual-notification fallback - callers use this to decide whether the
+        # item is safe to retry later (retrying a genuine api_purchase success
+        # would re-place the order with the supplier).
+        self.succeeded = succeeded
 
 
 async def dispatch_order_item(
@@ -43,6 +48,7 @@ async def dispatch_order_item(
         log_status = "success"
     except Exception as exc:
         result = _fulfill_manually(product, order)
+        result.succeeded = False
         log_status = "error"
         db.add(
             ApiSyncLog(

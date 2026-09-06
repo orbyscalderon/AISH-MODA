@@ -21,7 +21,8 @@ backend/         API FastAPI + Postgres + Celery (ver backend/README implícito 
                   (confirmación de pedido, recuperación de contraseña)
     tasks/        tareas Celery: sync_products (descubrimiento) y sync_stock
                   (precio/stock), corren por cron via celery beat
-  alembic/         migraciones (0001 esquema inicial, 0002 Stripe + reset de contraseña)
+  alembic/         migraciones (0001 esquema inicial, 0002 Stripe + reset de contraseña,
+                   0003 verificación de email + cancelación/reembolso + retry seguro)
   scripts/         create_admin.py (crear/promover un admin), seed_demo_data.py
                    (catálogo de ejemplo sin depender de APIs externas)
   tests/
@@ -103,6 +104,14 @@ Para probarlo en local: modo test de Stripe, `stripe listen --forward-to localho
 
 - **Confirmación de pedido**: se envía automáticamente desde el webhook de Stripe, justo después de despachar el fulfillment.
 - **Recuperación de contraseña**: `POST /api/v1/auth/forgot-password` (`{email}`, siempre responde 200 exista o no la cuenta, para no filtrar qué correos están registrados) genera un token de un solo uso (hash SHA-256 en DB, expira en 1 hora) y envía el enlace; `POST /api/v1/auth/reset-password` (`{token, new_password}`) lo consume. Ambos limitados a 5/min por IP.
+- **Verificación de email**: el registro (`POST /api/v1/auth/register`) crea la cuenta con `is_verified=false` y manda un enlace de confirmación (`POST /api/v1/auth/verify-email`, token expira en 24h; `POST /api/v1/auth/resend-verification` para reenviarlo, 5/min). El login no la exige, pero **el checkout sí** — `get_current_verified_user` en `app/api/deps.py` devuelve 403 si el correo no está confirmado.
+
+## Cancelación de pedidos y reintento de fulfillment
+
+- **Cliente**: `POST /api/v1/orders/{id}/cancel` — si el pedido sigue `pending` (nunca se completó el pago) solo libera el stock reservado; si ya está `paid`/`processing`, además dispara un reembolso real vía Stripe (`stripe.Refund`) antes de liberar el stock. Si el reembolso falla, el pedido **no** se marca cancelado (evita un estado inconsistente: dinero cobrado + pedido cancelado sin reembolso). Pedidos `shipped`/`delivered` no se pueden autocancelar (409).
+- **Admin**: `POST /api/v1/admin/orders/{id}/retry-fulfillment` reintenta solo los items cuyo despacho falló de verdad (`fulfillment_dispatched=false` por item) — nunca reintenta un item que ya se compró exitosamente en el proveedor, así que no hay riesgo de comprar dos veces por error.
+- **Admin**: `POST /api/v1/admin/sync/products` y `/sync/stock` encolan las tareas de sincronización de inmediato en vez de esperar al horario de `celery_beat` (con timeout duro de 5s si Redis no responde, en vez de colgarse).
+- **Admin**: `POST /api/v1/admin/products` crea un producto `source=manual` con sus variantes directamente (para catálogo propio, no sourced de ningún proveedor externo) — precio de costo/venta se dan explícitamente, sin cálculo automático de margen.
 
 ## Seguridad: rate limiting
 
@@ -117,6 +126,7 @@ Las carpetas `frontend/public/_redirects` y `admin/public/_redirects` proxean `/
 ## Próximos pasos sugeridos
 
 - Cargar credenciales reales de cada proveedor (AliExpress/Amazon/RapidAPI/Stripe) para probar todo end-to-end — hoy los conectores están verificados por estructura/firma y tests con respuestas simuladas, no contra las APIs reales en vivo.
-- Verificación de email al registrarse (hoy el registro no confirma que el correo sea real; la recuperación de contraseña sí está implementada).
 - Mover el despacho de fulfillment (dentro del webhook de Stripe) a una tarea de Celery si los pedidos empiezan a traer muchos items — hoy corre síncrono dentro de la respuesta al webhook, aceptable para el volumen inicial pero no indefinidamente.
-- Panel admin: aún no hay reintento manual de fulfillment fallido desde la UI (sí queda registrado en `api_sync_logs` para diagnóstico).
+- Páginas legales (Términos, Privacidad), SEO básico (meta tags/sitemap.xml) y analytics (GA4/Meta Pixel) en el frontend — backend no bloquea nada de esto, es trabajo de `frontend/`.
+- Acciones en lote en el panel admin (cambiar precio o forzar sincronización de varios productos a la vez) — hoy es uno por uno o vía `pricing_rules` por categoría.
+- Tests automatizados de frontend/admin (Vitest/Playwright) — hoy el CI de esas dos carpetas solo verifica que compilen.

@@ -91,3 +91,22 @@ class CategoryIn(BaseModel):
 class CategoryUpdateIn(BaseModel):
     name: str | None = None
     parent_id: uuid.UUID | None = None
+
+
+class VariantCreateIn(BaseModel):
+    sku: str
+    size: str | None = None
+    color: str | None = None
+    shade: str | None = None
+    cost_price: Decimal
+    sale_price: Decimal
+    stock: int = 0
+    image_url: str | None = None
+
+
+class ProductCreateIn(BaseModel):
+    title: str
+    description: str | None = None
+    brand: str | None = None
+    category_id: uuid.UUID | None = None
+    variants: list[VariantCreateIn]

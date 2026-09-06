@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -8,13 +9,14 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_admin
 from app.connectors.registry import get_connector
+from app.core.celery_app import celery_app
 from app.db.session import get_db
 from app.models.api_credential import ApiCredential
 from app.models.api_sync_log import ApiSyncLog
 from app.models.category import Category, category_tree_options
-from app.models.order import Order
+from app.models.order import Order, OrderStatus
 from app.models.pricing_rule import PricingRule
-from app.models.product import Product, ProductSource, ProductVariant
+from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
 from app.schemas.admin import (
     AdminOrderUpdateIn,
     ApiCredentialIn,
@@ -25,6 +27,7 @@ from app.schemas.admin import (
     ImportProductIn,
     PricingRuleIn,
     PricingRuleOut,
+    ProductCreateIn,
     ProductUpdateIn,
     SearchResultOut,
     VariantUpdateIn,
@@ -34,6 +37,7 @@ from app.schemas.order import OrderOut
 from app.schemas.product import ProductOut
 from app.services.catalog import slugify, upsert_product
 from app.services.credentials import get_provider_credentials, set_provider_credentials
+from app.services.fulfillment import dispatch_order_item
 
 router = APIRouter(dependencies=[Depends(get_current_admin)])
 
@@ -266,3 +270,108 @@ async def delete_category(category_id: uuid.UUID, db: AsyncSession = Depends(get
             status_code=status.HTTP_409_CONFLICT,
             detail="Category is still referenced by subcategories, products, or a pricing rule",
         ) from exc
+
+
+@router.post("/products", response_model=ProductOut, status_code=status.HTTP_201_CREATED)
+async def create_manual_product(payload: ProductCreateIn, db: AsyncSession = Depends(get_db)) -> Product:
+    """For products that aren't sourced from any connector (own stock, local
+    suppliers, etc.) - cost/sale price are taken as given, no margin is applied."""
+    if not payload.variants:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="At least one variant is required")
+
+    skus = [v.sku for v in payload.variants]
+    existing = await db.scalars(select(ProductVariant.sku).where(ProductVariant.sku.in_(skus)))
+    taken = set(existing.all())
+    if taken:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"SKU(s) already in use: {', '.join(sorted(taken))}"
+        )
+
+    product = Product(
+        external_id=f"manual-{uuid.uuid4().hex[:12]}",
+        source=ProductSource.manual,
+        title=payload.title,
+        description=payload.description,
+        brand=payload.brand,
+        category_id=payload.category_id,
+        status=ProductStatus.active,
+    )
+    db.add(product)
+    await db.flush()
+
+    for v in payload.variants:
+        db.add(
+            ProductVariant(
+                product_id=product.id,
+                sku=v.sku,
+                size=v.size,
+                color=v.color,
+                shade=v.shade,
+                cost_price=v.cost_price,
+                sale_price=v.sale_price,
+                stock=v.stock,
+                image_url=v.image_url,
+            )
+        )
+
+    await db.commit()
+    await db.refresh(product, attribute_names=["variants"])
+    return product
+
+
+@router.post("/orders/{order_id}/retry-fulfillment", response_model=OrderOut)
+async def retry_fulfillment(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Order:
+    """Only re-dispatches items whose LAST attempt genuinely failed
+    (fulfillment_dispatched=False) - never touches items that already succeeded,
+    so this can't accidentally re-place a real order with a supplier."""
+    stmt = select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
+    order = await db.scalar(stmt)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if order.status not in (OrderStatus.paid, OrderStatus.processing):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="Solo se puede reintentar el despacho de pedidos pagados."
+        )
+
+    pending_items = [item for item in order.items if not item.fulfillment_dispatched]
+    if not pending_items:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Todos los items de este pedido ya fueron despachados."
+        )
+
+    for order_item in pending_items:
+        variant = await db.get(ProductVariant, order_item.variant_id)
+        product = await db.get(Product, variant.product_id)
+        result = await dispatch_order_item(db, product, order, order_item.quantity)
+        order_item.fulfillment_dispatched = result.succeeded
+
+    await db.commit()
+    await db.refresh(order, attribute_names=["items"])
+    return order
+
+
+async def _send_task_with_timeout(task_name: str, timeout_seconds: float = 5.0) -> None:
+    """celery_app.send_task() is a blocking call, and against an unreachable
+    broker it can hang far longer than its own retry settings suggest (observed:
+    100+ seconds on Windows, where a dropped-not-refused connection makes kombu's
+    internal retries each pay a full socket timeout). Wrapping it in a hard
+    asyncio timeout guarantees this endpoint always responds quickly either way."""
+    try:
+        await asyncio.wait_for(asyncio.to_thread(celery_app.send_task, task_name), timeout=timeout_seconds)
+    except Exception as exc:
+        reason = str(exc) or "no se pudo conectar con el broker de tareas (Redis)"
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"No se pudo encolar la tarea: {reason}"
+        ) from exc
+
+
+@router.post("/sync/products", status_code=status.HTTP_202_ACCEPTED)
+async def trigger_product_sync() -> dict[str, str]:
+    await _send_task_with_timeout("app.tasks.sync_products.sync_all_products")
+    return {"message": "Sincronización de catálogo encolada"}
+
+
+@router.post("/sync/stock", status_code=status.HTTP_202_ACCEPTED)
+async def trigger_stock_sync() -> dict[str, str]:
+    await _send_task_with_timeout("app.tasks.sync_stock.sync_all_stock")
+    return {"message": "Sincronización de stock encolada"}

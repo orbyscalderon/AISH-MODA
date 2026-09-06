@@ -27,7 +27,7 @@ async def client():
         async with session_factory() as session:
             yield session
 
-    test_user = User(email="buyer@test.com", hashed_password="x")
+    test_user = User(email="buyer@test.com", hashed_password="x", is_verified=True)
 
     async def override_get_current_user() -> User:
         return test_user

@@ -67,3 +67,15 @@ async def send_password_reset_email(to_email: str, reset_url: str) -> None:
     <p>— Tienda Abelina</p>
     """
     await send_email(to_email, subject, html_body)
+
+
+async def send_verification_email(to_email: str, verify_url: str) -> None:
+    subject = "Confirma tu correo - Tienda Abelina"
+    html_body = f"""
+    <h2>Confirma tu correo</h2>
+    <p>Gracias por registrarte en Tienda Abelina. Confirma tu correo para poder finalizar compras:</p>
+    <p><a href="{verify_url}">{verify_url}</a></p>
+    <p>Este enlace expira en 24 horas.</p>
+    <p>— Tienda Abelina</p>
+    """
+    await send_email(to_email, subject, html_body)

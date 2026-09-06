@@ -7,13 +7,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_current_verified_user
 from app.db.session import get_db
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.product import ProductVariant
 from app.models.user import User
 from app.schemas.order import CheckoutIn, CheckoutOut, OrderOut
-from app.services.payments import StripeNotConfigured, create_checkout_session
+from app.services.payments import StripeNotConfigured, create_checkout_session, refund_payment_intent
 
 router = APIRouter()
 
@@ -22,7 +22,7 @@ router = APIRouter()
 async def checkout(
     payload: CheckoutIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_verified_user),
 ) -> CheckoutOut:
     """Reserves stock and creates a pending Order, then hands off to a Stripe
     Checkout Session for the actual charge. The order only moves to `paid` (and
@@ -130,4 +130,50 @@ async def get_order(
     order = await db.scalar(stmt)
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return order
+
+
+@router.post("/{order_id}/cancel", response_model=OrderOut)
+async def cancel_order(
+    order_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+) -> Order:
+    """Customer-initiated cancellation. `pending` (never actually charged - Stripe
+    Checkout was never completed) just releases the reservation. `processing`
+    (already paid, possibly already dispatched to a supplier) issues a real Stripe
+    refund before releasing stock - orders already `shipped`/`delivered` can't be
+    self-cancelled here, that needs a support/return flow this project doesn't have yet.
+    """
+    stmt = select(Order).options(selectinload(Order.items)).where(Order.id == order_id, Order.user_id == user.id)
+    order = await db.scalar(stmt)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    if order.status not in (OrderStatus.pending, OrderStatus.paid, OrderStatus.processing):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"No se puede cancelar un pedido en estado '{order.status.value}'.",
+        )
+
+    if order.status in (OrderStatus.paid, OrderStatus.processing) and order.stripe_payment_intent_id:
+        try:
+            refund_payment_intent(order.stripe_payment_intent_id)
+        except StripeNotConfigured as exc:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="No se pudo procesar el reembolso automáticamente. Contacta a soporte.",
+            ) from exc
+        except stripe.error.StripeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="El reembolso con Stripe falló, intenta de nuevo o contacta a soporte.",
+            ) from exc
+
+    for order_item in order.items:
+        variant = await db.get(ProductVariant, order_item.variant_id)
+        if variant:
+            variant.stock += order_item.quantity
+
+    order.status = OrderStatus.cancelled
+    await db.commit()
+    await db.refresh(order, attribute_names=["items"])
     return order

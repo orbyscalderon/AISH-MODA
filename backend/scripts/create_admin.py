@@ -19,8 +19,11 @@ async def create_or_promote_admin(email: str, password: str) -> None:
         user = await db.scalar(select(User).where(User.email == email))
         if user:
             user.is_admin = True
+            user.is_verified = True
         else:
-            user = User(email=email, hashed_password=hash_password(password), is_admin=True)
+            # Created directly by whoever runs this script - already a trusted
+            # action, so skip the email-confirmation step public registration needs.
+            user = User(email=email, hashed_password=hash_password(password), is_admin=True, is_verified=True)
             db.add(user)
         await db.commit()
         print(f"Admin ready: {email}")

@@ -55,3 +55,8 @@ def verify_webhook_event(payload: bytes, signature_header: str) -> stripe.Event:
         raise StripeNotConfigured("STRIPE_WEBHOOK_SECRET is not set - required to verify webhook signatures")
 
     return stripe.Webhook.construct_event(payload, signature_header, settings.STRIPE_WEBHOOK_SECRET)
+
+
+def refund_payment_intent(payment_intent_id: str) -> stripe.Refund:
+    _require_configured()
+    return stripe.Refund.create(payment_intent=payment_intent_id)

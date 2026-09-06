@@ -35,6 +35,7 @@ class OrderItemOut(BaseModel):
     variant_id: uuid.UUID
     quantity: int
     unit_price: Decimal
+    fulfillment_dispatched: bool
 
 
 class OrderOut(BaseModel):

@@ -14,6 +14,7 @@ export function LoginPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const from = (location.state as { from?: Location })?.from?.pathname ?? '/'
+  const infoMessage = (location.state as { message?: string })?.message
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault()
@@ -35,6 +36,7 @@ export function LoginPage() {
       <p className="mt-2 text-center text-sm text-ink-500">Inicia sesión para continuar comprando.</p>
 
       <form onSubmit={handleSubmit} className="mt-8 space-y-4 rounded-2xl border border-ink-100 bg-white p-6 shadow-card">
+        {infoMessage && <div className="rounded-lg bg-emerald-50 px-4 py-2.5 text-sm text-emerald-700">{infoMessage}</div>}
         {error && <div className="rounded-lg bg-blush-50 px-4 py-2.5 text-sm text-blush-700">{error}</div>}
         <div>
           <label className="label" htmlFor="email">
@@ -51,9 +53,14 @@ export function LoginPage() {
           />
         </div>
         <div>
-          <label className="label" htmlFor="password">
-            Contraseña
-          </label>
+          <div className="flex items-center justify-between">
+            <label className="label" htmlFor="password">
+              Contraseña
+            </label>
+            <Link to="/forgot-password" className="text-xs font-medium text-blush-600 hover:underline">
+              ¿Olvidaste tu contraseña?
+            </Link>
+          </div>
           <input
             id="password"
             type="password"

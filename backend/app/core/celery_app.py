@@ -18,6 +18,14 @@ celery_app.conf.update(
     result_serializer="json",
     timezone="UTC",
     enable_utc=True,
+    # Without these, a `.send_task()` call against an unreachable broker (e.g. Redis
+    # down) retries with exponential backoff for ~100+ seconds before raising -
+    # fail fast instead, callers (like the admin "sync now" endpoints) turn the
+    # error into a normal 503 response.
+    broker_connection_timeout=3,
+    broker_connection_retry=False,
+    broker_connection_max_retries=0,
+    task_publish_retry=False,
 )
 
 celery_app.conf.beat_schedule = {
