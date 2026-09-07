@@ -195,3 +195,10 @@ export function fetchAuditLogs(filters: {
 }): Promise<AuditLog[]> {
   return apiRequest<AuditLog[]>('/admin/audit-logs', { query: filters });
 }
+
+/** Moderation — removes a review outright (spam, abuse). No soft-delete/edit history. */
+export function deleteReview(reviewId: string): Promise<void> {
+  return apiRequest<void>(`/admin/reviews/${reviewId}`, {
+    method: 'DELETE',
+  });
+}

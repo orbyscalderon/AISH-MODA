@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { fetchProduct } from '@/api/products';
-import { updateProduct, updateProductVariant } from '@/api/admin';
+import { fetchProduct, fetchProductReviews } from '@/api/products';
+import { deleteReview, updateProduct, updateProductVariant } from '@/api/admin';
 import { fetchCategories, flattenCategories } from '@/api/categories';
 import { useToast } from '@/context/ToastContext';
 import {
@@ -21,6 +21,7 @@ import type {
   ProductStatus,
   ProductUpdatePayload,
   ProductVariant,
+  ReviewOut,
   VariantUpdatePayload,
 } from '@/types';
 
@@ -47,6 +48,20 @@ interface VariantDraft {
   sale_price: string;
   stock: string;
   image_url: string;
+  /** One URL per line — parsed into a string[] on save. */
+  image_urls: string;
+}
+
+/** Splits a textarea's lines into a trimmed, non-empty URL list. */
+function parseImageUrls(value: string): string[] {
+  return value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
+}
+
+function sameStringArray(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
 }
 
 function topDraftFrom(p: ProductOut): TopDraft {
@@ -67,6 +82,7 @@ function variantDraftFrom(v: ProductVariant): VariantDraft {
     sale_price: v.sale_price,
     stock: String(v.stock),
     image_url: v.image_url ?? '',
+    image_urls: (v.image_urls ?? []).join('\n'),
   };
 }
 
@@ -91,6 +107,11 @@ export function ProductEditPage() {
 
   const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>({});
   const [savingVariantId, setSavingVariantId] = useState<string | null>(null);
+
+  const [reviews, setReviews] = useState<ReviewOut[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [reviewsError, setReviewsError] = useState<string | null>(null);
+  const [deletingReviewId, setDeletingReviewId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!productId) return;
@@ -118,6 +139,41 @@ export function ProductEditPage() {
       cancelled = true;
     };
   }, [productId]);
+
+  useEffect(() => {
+    if (!productId) return;
+    let cancelled = false;
+    setReviewsLoading(true);
+    setReviewsError(null);
+    fetchProductReviews(productId)
+      .then((summary) => {
+        if (cancelled) return;
+        setReviews(summary.reviews);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setReviewsError(err instanceof Error ? err.message : 'Failed to load reviews');
+      })
+      .finally(() => {
+        if (!cancelled) setReviewsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [productId]);
+
+  const handleDeleteReview = async (review: ReviewOut) => {
+    setDeletingReviewId(review.id);
+    try {
+      await deleteReview(review.id);
+      setReviews((prev) => prev.filter((r) => r.id !== review.id));
+      push('Review deleted.', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to delete review', 'error');
+    } finally {
+      setDeletingReviewId(null);
+    }
+  };
 
   const topDirty = useMemo(() => {
     if (!product || !topDraft) return false;
@@ -172,7 +228,8 @@ export function ProductEditPage() {
       normalize(d.shade) !== (variant.shade ?? null) ||
       d.sale_price.trim() !== variant.sale_price ||
       d.stock.trim() !== String(variant.stock) ||
-      normalize(d.image_url) !== (variant.image_url ?? null)
+      normalize(d.image_url) !== (variant.image_url ?? null) ||
+      !sameStringArray(parseImageUrls(d.image_urls), variant.image_urls ?? [])
     );
   };
 
@@ -207,6 +264,10 @@ export function ProductEditPage() {
     if (draft.stock.trim() !== String(variant.stock)) patch.stock = stockValue;
     if (normalize(draft.image_url) !== (variant.image_url ?? null)) {
       patch.image_url = normalize(draft.image_url);
+    }
+    const draftUrls = parseImageUrls(draft.image_urls);
+    if (!sameStringArray(draftUrls, variant.image_urls ?? [])) {
+      patch.image_urls = draftUrls.length > 0 ? draftUrls : null;
     }
     if (Object.keys(patch).length === 0) return;
 
@@ -355,6 +416,7 @@ export function ProductEditPage() {
                   <th className="px-3 py-2 font-medium">Price</th>
                   <th className="px-3 py-2 font-medium">Stock</th>
                   <th className="px-3 py-2 font-medium">Image URL</th>
+                  <th className="px-3 py-2 font-medium">Gallery URLs</th>
                   <th className="px-3 py-2 font-medium text-right">Actions</th>
                 </tr>
               </thead>
@@ -431,6 +493,17 @@ export function ProductEditPage() {
                           placeholder="https://…"
                         />
                       </td>
+                      <td className="px-3 py-2">
+                        <Textarea
+                          rows={2}
+                          className="w-48 text-xs"
+                          value={draft.image_urls}
+                          onChange={(e) =>
+                            setVariantField(variant.id, 'image_urls', e.target.value)
+                          }
+                          placeholder={'One URL per line…'}
+                        />
+                      </td>
                       <td className="px-3 py-2 text-right">
                         <Button
                           size="sm"
@@ -447,6 +520,54 @@ export function ProductEditPage() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+      </Panel>
+
+      <Panel className="mt-6 overflow-hidden">
+        <div className="flex items-center justify-between border-b border-surface-200 px-5 py-3">
+          <h2 className="text-sm font-semibold text-surface-800">Reseñas ({reviews.length})</h2>
+        </div>
+        {reviewsLoading ? (
+          <div className="flex items-center gap-2 py-8 justify-center text-surface-500">
+            <Spinner className="h-4 w-4" />
+            <span className="text-sm">Loading reviews…</span>
+          </div>
+        ) : reviewsError ? (
+          <div className="p-5">
+            <ErrorBanner message={reviewsError} />
+          </div>
+        ) : reviews.length === 0 ? (
+          <p className="p-5 text-sm text-surface-500">This product has no reviews.</p>
+        ) : (
+          <div className="divide-y divide-surface-100">
+            {reviews.map((review) => (
+              <div key={review.id} className="flex items-start justify-between gap-4 px-5 py-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <Badge tone="info">{'★'.repeat(review.rating)}</Badge>
+                    <span className="text-sm font-medium text-surface-800">
+                      {review.author_name}
+                    </span>
+                    <span className="text-xs text-surface-400">
+                      {new Date(review.created_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                  {review.comment && (
+                    <p className="mt-1 text-sm text-surface-600">{review.comment}</p>
+                  )}
+                </div>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={deletingReviewId === review.id}
+                  onClick={() => handleDeleteReview(review)}
+                >
+                  {deletingReviewId === review.id && <Spinner className="h-3 w-3" />}
+                  Eliminar
+                </Button>
+              </div>
+            ))}
           </div>
         )}
       </Panel>

@@ -7,9 +7,12 @@ import type {
   Order,
   Product,
   ProductFilters,
+  ProductReviewsResponse,
+  Review,
   ServerCart,
   ShippingAddress,
   User,
+  WishlistResponse,
 } from '../types'
 
 export const API_BASE_URL: string =
@@ -241,6 +244,7 @@ export async function checkout(payload: {
   items: { variant_id: number; quantity: number }[]
   shipping_address: ShippingAddress
   coupon_code?: string
+  guest_email?: string
 }): Promise<CheckoutResponse> {
   try {
     const { data } = await api.post<CheckoutResponse>('/orders/checkout', payload)
@@ -268,10 +272,70 @@ export async function fetchOrder(id: number | string): Promise<Order> {
   }
 }
 
+// Guest order lookup: no auth, identified by the email supplied at checkout.
+export async function fetchOrderGuest(id: number | string, email: string): Promise<Order> {
+  try {
+    const { data } = await api.get<Order>(`/orders/guest/${id}`, { params: { email } })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
 export async function cancelOrder(id: number | string): Promise<Order> {
   try {
     const { data } = await api.post<Order>(`/orders/${id}/cancel`)
     return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+// ---------- Reviews ----------
+
+export async function fetchProductReviews(productId: number | string): Promise<ProductReviewsResponse> {
+  try {
+    const { data } = await api.get<ProductReviewsResponse>(`/products/${productId}/reviews`)
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function submitProductReview(
+  productId: number | string,
+  payload: { rating: number; comment?: string },
+): Promise<Review> {
+  try {
+    const { data } = await api.post<Review>(`/products/${productId}/reviews`, payload)
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+// ---------- Wishlist ----------
+
+export async function fetchWishlist(): Promise<WishlistResponse> {
+  try {
+    const { data } = await api.get<WishlistResponse>('/wishlist')
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function addToWishlist(productId: number | string): Promise<void> {
+  try {
+    await api.post(`/wishlist/${productId}`)
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function removeFromWishlist(productId: number | string): Promise<void> {
+  try {
+    await api.delete(`/wishlist/${productId}`)
   } catch (err) {
     throw extractMessage(err)
   }

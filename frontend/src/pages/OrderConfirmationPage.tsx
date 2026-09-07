@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
-import { fetchOrder } from '../lib/api'
+import { useAuth } from '../context/AuthContext'
+import { fetchOrder, fetchOrderGuest } from '../lib/api'
 import type { Order } from '../types'
 import { formatDate, formatPrice, STATUS_LABELS } from '../lib/format'
 import { FullPageSpinner, Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
+import { GUEST_CHECKOUT_EMAIL_KEY } from './CheckoutPage'
 
 const POLL_INTERVAL_MS = 3000
 const POLL_TIMEOUT_MS = 30000
@@ -13,6 +15,7 @@ export function OrderConfirmationPage() {
   const { id } = useParams<{ id: string }>()
   const [searchParams] = useSearchParams()
   const sessionId = searchParams.get('session_id')
+  const { user, isLoading: isAuthLoading } = useAuth()
 
   const [order, setOrder] = useState<Order | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -21,14 +24,35 @@ export function OrderConfirmationPage() {
 
   const pollStartRef = useRef<number>(Date.now())
 
+  // Guests aren't logged in, so GET /orders/{id} would 401/403 for them. They
+  // reach this page straight from Stripe with the email they checked out
+  // with sitting in sessionStorage (set by CheckoutPage right before the
+  // redirect), or from the URL if they land here directly with ?email=.
+  const guestEmail = searchParams.get('email') ?? (() => {
+    try {
+      return sessionStorage.getItem(GUEST_CHECKOUT_EMAIL_KEY)
+    } catch {
+      return null
+    }
+  })()
+
   useEffect(() => {
     if (!id) return
+    // Wait for auth state to resolve first, so a logged-in visitor doesn't
+    // briefly get routed down the guest path on a hard refresh.
+    if (isAuthLoading) return
+    if (!user && !guestEmail) {
+      setError('No pudimos identificar tu pedido. Revisa el enlace de confirmación de tu correo.')
+      setIsLoading(false)
+      return
+    }
+
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
 
     async function load() {
       try {
-        const data = await fetchOrder(id!)
+        const data = user ? await fetchOrder(id!) : await fetchOrderGuest(id!, guestEmail!)
         if (cancelled) return
         setOrder(data)
         setError(null)
@@ -54,7 +78,8 @@ export function OrderConfirmationPage() {
       cancelled = true
       if (timer) clearTimeout(timer)
     }
-  }, [id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, user, isAuthLoading, guestEmail])
 
   if (isLoading) return <FullPageSpinner />
 
@@ -116,6 +141,12 @@ export function OrderConfirmationPage() {
         </p>
       )}
 
+      {!user && order.guest_email && (
+        <p className="mt-1 text-xs text-ink-400">
+          Enviamos la confirmación y el seguimiento a <span className="font-medium text-ink-600">{order.guest_email}</span>.
+        </p>
+      )}
+
       {sessionId && <p className="mt-1 text-xs text-ink-300">Referencia de pago: {sessionId}</p>}
 
       <div className="mt-8 rounded-2xl border border-ink-100 bg-white p-6 text-left">
@@ -148,9 +179,15 @@ export function OrderConfirmationPage() {
       </div>
 
       <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-        <Link to="/account/orders" className="btn-outline">
-          Ver mis pedidos
-        </Link>
+        {user ? (
+          <Link to="/account/orders" className="btn-outline">
+            Ver mis pedidos
+          </Link>
+        ) : (
+          <Link to="/register" className="btn-outline">
+            Crear una cuenta
+          </Link>
+        )}
         <Link to="/" className="btn-primary">
           Seguir comprando
         </Link>

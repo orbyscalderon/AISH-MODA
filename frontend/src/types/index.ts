@@ -11,6 +11,7 @@ export interface Variant {
   sale_price: number
   stock: number
   image_url?: string | null
+  image_urls?: string[] | null
 }
 
 export interface Product {
@@ -81,7 +82,8 @@ export interface OrderItem {
 
 export interface Order {
   id: number
-  user_id: number
+  user_id: number | null
+  guest_email?: string | null
   status: OrderStatus
   payment_method: string
   tracking_number?: string | null
@@ -126,6 +128,26 @@ export interface ServerCartItem {
 export interface ServerCart {
   items: ServerCartItem[]
   updated_at: string | null
+}
+
+export interface Review {
+  id: number
+  product_id: number
+  user_id: number
+  author_name: string
+  rating: number
+  comment?: string | null
+  created_at: string
+}
+
+export interface ProductReviewsResponse {
+  average_rating: number | null
+  review_count: number
+  reviews: Review[]
+}
+
+export interface WishlistResponse {
+  items: Product[]
 }
 
 export interface ProductFilters {

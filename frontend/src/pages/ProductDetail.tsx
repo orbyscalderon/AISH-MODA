@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { fetchProduct } from '../lib/api'
-import type { Product, Variant } from '../types'
-import { formatPrice, SOURCE_LABELS } from '../lib/format'
+import { ApiError, fetchProduct, fetchProductReviews, submitProductReview } from '../lib/api'
+import type { Product, ProductReviewsResponse, Variant } from '../types'
+import { formatDate, formatPrice, SOURCE_LABELS } from '../lib/format'
 import { uniqueSorted } from '../lib/productHelpers'
+import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
 import { QuantityInput } from '../components/ui/QuantityInput'
-import { FullPageSpinner } from '../components/ui/Spinner'
+import { FullPageSpinner, Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
+import { StarRating } from '../components/ui/StarRating'
+import { WishlistButton } from '../components/ui/WishlistButton'
 
 type Attr = 'size' | 'color' | 'shade'
 
@@ -26,6 +30,7 @@ export function ProductDetail() {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const { addItem } = useCart()
+  const { user, isAuthenticated } = useAuth()
 
   const [product, setProduct] = useState<Product | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -33,6 +38,14 @@ export function ProductDetail() {
   const [selection, setSelection] = useState<Partial<Record<Attr, string>>>({})
   const [quantity, setQuantity] = useState(1)
   const [justAdded, setJustAdded] = useState(false)
+  const [galleryIndex, setGalleryIndex] = useState(0)
+
+  const [reviewsData, setReviewsData] = useState<ProductReviewsResponse | null>(null)
+  const [isLoadingReviews, setIsLoadingReviews] = useState(true)
+  const [reviewRating, setReviewRating] = useState(0)
+  const [reviewComment, setReviewComment] = useState('')
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false)
+  const [reviewError, setReviewError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!id) return
@@ -54,6 +67,15 @@ export function ProductDetail() {
       .finally(() => setIsLoading(false))
   }, [id])
 
+  useEffect(() => {
+    if (!id) return
+    setIsLoadingReviews(true)
+    fetchProductReviews(id)
+      .then(setReviewsData)
+      .catch(() => setReviewsData(null))
+      .finally(() => setIsLoadingReviews(false))
+  }, [id])
+
   const attrOptions = useMemo(() => {
     if (!product) return { size: [], color: [], shade: [] }
     return {
@@ -68,10 +90,52 @@ export function ProductDetail() {
     return findBestVariant(product.variants, selection) ?? product.variants[0]
   }, [product, selection])
 
+  const galleryImages = useMemo(() => {
+    if (!selectedVariant) return []
+    if (selectedVariant.image_urls && selectedVariant.image_urls.length > 1) return selectedVariant.image_urls
+    if (selectedVariant.image_url) return [selectedVariant.image_url]
+    return []
+  }, [selectedVariant])
+
   useEffect(() => {
     setQuantity(1)
     setJustAdded(false)
+    setGalleryIndex(0)
   }, [selectedVariant?.id])
+
+  const alreadyReviewed = useMemo(() => {
+    if (!user || !reviewsData) return false
+    return reviewsData.reviews.some((r) => r.user_id === user.id)
+  }, [user, reviewsData])
+
+  async function handleSubmitReview(e: FormEvent) {
+    e.preventDefault()
+    if (!product || reviewRating < 1) return
+    setReviewError(null)
+    setIsSubmittingReview(true)
+    try {
+      await submitProductReview(product.id, {
+        rating: reviewRating,
+        ...(reviewComment.trim() ? { comment: reviewComment.trim() } : {}),
+      })
+      // Re-fetch rather than patch state locally, so the average and count
+      // reflect exactly what the server computed.
+      const fresh = await fetchProductReviews(product.id)
+      setReviewsData(fresh)
+      setReviewRating(0)
+      setReviewComment('')
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 400) {
+        setReviewError(err.message || 'Ya dejaste una reseña para este producto.')
+      } else if (err instanceof ApiError && err.status === 422) {
+        setReviewError('La calificación debe estar entre 1 y 5.')
+      } else {
+        setReviewError(err instanceof Error ? err.message : 'No se pudo enviar tu reseña.')
+      }
+    } finally {
+      setIsSubmittingReview(false)
+    }
+  }
 
   function pickAttr(attr: Attr, value: string) {
     if (!product) return
@@ -120,30 +184,87 @@ export function ProductDetail() {
       </nav>
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-2">
-        <div className="aspect-[3/4] w-full overflow-hidden rounded-2xl bg-ink-100">
-          {selectedVariant?.image_url ? (
-            <img
-              key={selectedVariant.id}
-              src={selectedVariant.image_url}
-              alt={product.title}
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center text-ink-300">
-              <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
-                <rect x="3" y="3" width="18" height="18" rx="2" />
-                <path d="M3 16l5-5 4 4 3-3 6 6" />
-              </svg>
+        <div>
+          <div className="relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-ink-100">
+            {galleryImages.length > 0 ? (
+              <img
+                key={`${selectedVariant?.id}-${galleryIndex}`}
+                src={galleryImages[galleryIndex]}
+                alt={product.title}
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <div className="flex h-full w-full items-center justify-center text-ink-300">
+                <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.2">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M3 16l5-5 4 4 3-3 6 6" />
+                </svg>
+              </div>
+            )}
+            {galleryImages.length > 1 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setGalleryIndex((i) => (i - 1 + galleryImages.length) % galleryImages.length)}
+                  className="absolute left-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-ink-700 shadow-sm transition hover:bg-white"
+                  aria-label="Imagen anterior"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M15 6l-6 6 6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGalleryIndex((i) => (i + 1) % galleryImages.length)}
+                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white/85 text-ink-700 shadow-sm transition hover:bg-white"
+                  aria-label="Siguiente imagen"
+                >
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <path d="M9 6l6 6-6 6" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </button>
+              </>
+            )}
+          </div>
+          {galleryImages.length > 1 && (
+            <div className="mt-3 flex gap-2 overflow-x-auto">
+              {galleryImages.map((src, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  onClick={() => setGalleryIndex(i)}
+                  className={`h-16 w-14 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
+                    i === galleryIndex ? 'border-blush-500' : 'border-transparent hover:border-ink-200'
+                  }`}
+                  aria-label={`Ver imagen ${i + 1}`}
+                >
+                  <img src={src} alt="" className="h-full w-full object-cover" />
+                </button>
+              ))}
             </div>
           )}
         </div>
 
         <div>
-          <span className="text-xs font-semibold uppercase tracking-wide text-blush-500">
-            {SOURCE_LABELS[product.source] ?? product.source}
-          </span>
+          <div className="flex items-start justify-between gap-3">
+            <span className="text-xs font-semibold uppercase tracking-wide text-blush-500">
+              {SOURCE_LABELS[product.source] ?? product.source}
+            </span>
+            <WishlistButton product={product} />
+          </div>
           {product.brand && <p className="mt-1 text-sm text-ink-500">{product.brand}</p>}
           <h1 className="mt-2 font-display text-3xl text-ink-900">{product.title}</h1>
+
+          {reviewsData && reviewsData.review_count > 0 && (
+            <div className="mt-2 flex items-center gap-2">
+              <StarRating value={reviewsData.average_rating ?? 0} size={14} />
+              <span className="text-sm text-ink-500">
+                {(reviewsData.average_rating ?? 0).toFixed(1)} ({reviewsData.review_count}{' '}
+                {reviewsData.review_count === 1 ? 'reseña' : 'reseñas'})
+              </span>
+            </div>
+          )}
+
           <p className="mt-4 text-2xl font-semibold text-ink-900">
             {selectedVariant ? formatPrice(selectedVariant.sale_price) : '—'}
           </p>
@@ -290,6 +411,70 @@ export function ProductDetail() {
           </details>
         </div>
       </div>
+
+      <section className="mt-16 border-t border-ink-100 pt-10">
+        <h2 className="font-display text-2xl text-ink-900">Reseñas</h2>
+
+        {isLoadingReviews ? (
+          <div className="mt-6 text-blush-500">
+            <Spinner />
+          </div>
+        ) : !reviewsData || reviewsData.reviews.length === 0 ? (
+          <p className="mt-4 text-sm text-ink-500">
+            Aún no hay reseñas para este producto. ¡Sé la primera en dejar una!
+          </p>
+        ) : (
+          <ul className="mt-6 divide-y divide-ink-100">
+            {reviewsData.reviews.map((review) => (
+              <li key={review.id} className="py-5 first:pt-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-ink-900">{review.author_name}</span>
+                  <span className="text-xs text-ink-400">{formatDate(review.created_at)}</span>
+                </div>
+                <StarRating value={review.rating} size={14} className="mt-1.5" />
+                {review.comment && <p className="mt-2 text-sm leading-relaxed text-ink-600">{review.comment}</p>}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <div className="mt-10 rounded-2xl border border-ink-100 bg-white p-6">
+          {!isAuthenticated ? (
+            <p className="text-sm text-ink-600">
+              <Link to="/login" className="font-medium text-blush-600 hover:underline">
+                Inicia sesión
+              </Link>{' '}
+              para dejar una reseña.
+            </p>
+          ) : alreadyReviewed ? (
+            <p className="text-sm text-ink-600">Ya dejaste una reseña para este producto. ¡Gracias por compartir tu opinión!</p>
+          ) : (
+            <form onSubmit={handleSubmitReview} className="space-y-4">
+              <h3 className="font-display text-lg text-ink-900">Deja tu reseña</h3>
+              <div>
+                <p className="label">Calificación</p>
+                <StarRating value={reviewRating} onChange={setReviewRating} size={24} />
+              </div>
+              <div>
+                <label className="label" htmlFor="review_comment">
+                  Comentario (opcional)
+                </label>
+                <textarea
+                  id="review_comment"
+                  className="input min-h-[90px]"
+                  value={reviewComment}
+                  onChange={(e) => setReviewComment(e.target.value)}
+                  placeholder="Cuéntanos qué te pareció..."
+                />
+              </div>
+              {reviewError && <p className="text-xs text-blush-600">{reviewError}</p>}
+              <button type="submit" disabled={isSubmittingReview || reviewRating < 1} className="btn-primary">
+                {isSubmittingReview ? <Spinner /> : 'Enviar reseña'}
+              </button>
+            </form>
+          )}
+        </div>
+      </section>
     </div>
   )
 }

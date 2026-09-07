@@ -9,6 +9,9 @@ import { formatPrice } from '../lib/format'
 import { Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export const GUEST_CHECKOUT_EMAIL_KEY = 'abelina_guest_checkout_email'
+
 const EMPTY_ADDRESS: ShippingAddress = {
   full_name: '',
   phone: '',
@@ -44,6 +47,8 @@ export function CheckoutPage() {
 
   const [address, setAddress] = useState<ShippingAddress>(EMPTY_ADDRESS)
   const [errors, setErrors] = useState<Partial<Record<keyof ShippingAddress, string>>>({})
+  const [guestEmail, setGuestEmail] = useState('')
+  const [guestEmailError, setGuestEmailError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [needsVerification, setNeedsVerification] = useState(false)
@@ -102,7 +107,16 @@ export function CheckoutPage() {
     e.preventDefault()
     const validationErrors = validateAddress(address)
     setErrors(validationErrors)
+
+    const trimmedGuestEmail = guestEmail.trim()
+    let guestEmailValid = true
+    if (!user) {
+      guestEmailValid = EMAIL_RE.test(trimmedGuestEmail)
+      setGuestEmailError(guestEmailValid ? null : 'Ingresa un correo electrónico válido.')
+    }
+
     if (Object.keys(validationErrors).length > 0) return
+    if (!user && !guestEmailValid) return
     if (!validation || validation.lines.length === 0) return
 
     setSubmitError(null)
@@ -115,8 +129,19 @@ export function CheckoutPage() {
         items: validation.lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity })),
         shipping_address: address,
         ...(trimmedCoupon ? { coupon_code: trimmedCoupon } : {}),
+        ...(!user ? { guest_email: trimmedGuestEmail } : {}),
       })
       clearCart()
+      if (!user) {
+        // Stripe's hosted checkout redirects back to our own domain, so this
+        // is the only handoff we control — the confirmation page reads it
+        // back to look the guest order up via the no-auth guest endpoint.
+        try {
+          sessionStorage.setItem(GUEST_CHECKOUT_EMAIL_KEY, trimmedGuestEmail)
+        } catch {
+          // ignore storage errors (private browsing, etc.)
+        }
+      }
       const discountAmount = order.discount_amount ? Number(order.discount_amount) : 0
       if (order.coupon_code && discountAmount > 0) {
         // Briefly show the applied discount in the summary before leaving for
@@ -188,6 +213,38 @@ export function CheckoutPage() {
 
       <div className="mt-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_360px]">
         <form onSubmit={handleSubmit} className="space-y-8">
+          {!user && (
+            <section>
+              <h2 className="font-display text-lg text-ink-900">Contacto</h2>
+              <div className="mt-4">
+                <label className="label" htmlFor="guest_email">
+                  Correo electrónico
+                </label>
+                <input
+                  id="guest_email"
+                  type="email"
+                  className="input"
+                  placeholder="tucorreo@ejemplo.com"
+                  value={guestEmail}
+                  onChange={(e) => {
+                    setGuestEmail(e.target.value)
+                    setGuestEmailError(null)
+                  }}
+                />
+                {guestEmailError && <p className="mt-1 text-xs text-blush-600">{guestEmailError}</p>}
+                <p className="mt-1 text-xs text-ink-400">
+                  Usaremos este correo para tu confirmación de pedido y el seguimiento del envío.
+                </p>
+                <p className="mt-2 text-xs text-ink-500">
+                  ¿Ya tienes cuenta?{' '}
+                  <Link to="/login" state={{ from: { pathname: '/checkout' } }} className="font-medium text-blush-600 hover:underline">
+                    Inicia sesión
+                  </Link>
+                </p>
+              </div>
+            </section>
+          )}
+
           <section>
             <h2 className="font-display text-lg text-ink-900">Dirección de envío</h2>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">

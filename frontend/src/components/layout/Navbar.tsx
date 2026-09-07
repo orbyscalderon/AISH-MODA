@@ -93,6 +93,9 @@ export function Navbar() {
                 <Link to="/account/orders" className="block rounded-lg px-3 py-2 text-sm text-ink-700 hover:bg-blush-50 hover:text-blush-700">
                   Mis pedidos
                 </Link>
+                <Link to="/wishlist" className="block rounded-lg px-3 py-2 text-sm text-ink-700 hover:bg-blush-50 hover:text-blush-700">
+                  Lista de deseos
+                </Link>
                 <button
                   type="button"
                   onClick={() => {

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import type { Product } from '../../types'
 import { formatPrice, SOURCE_LABELS } from '../../lib/format'
 import { getPriceRange, getPrimaryImage, getTotalStock } from '../../lib/productHelpers'
+import { WishlistButton } from '../ui/WishlistButton'
 
 export function ProductCard({ product }: { product: Product }) {
   const { min, max } = getPriceRange(product)
@@ -33,6 +34,7 @@ export function ProductCard({ product }: { product: Product }) {
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-ink-600 shadow-sm">
           {SOURCE_LABELS[product.source] ?? product.source}
         </span>
+        <WishlistButton product={product} className="absolute right-3 top-3" />
         {outOfStock && (
           <span className="absolute inset-x-0 bottom-0 bg-ink-900/85 py-1.5 text-center text-[11px] font-medium uppercase tracking-wide text-white">
             Agotado

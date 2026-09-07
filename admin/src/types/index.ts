@@ -50,6 +50,7 @@ export interface ProductVariant {
   sale_price: string;
   stock: number;
   image_url: string | null;
+  image_urls: string[] | null;
 }
 
 export interface ProductOut {
@@ -81,6 +82,7 @@ export interface VariantUpdatePayload {
   sale_price?: number;
   stock?: number;
   image_url?: string | null;
+  image_urls?: string[] | null;
 }
 
 export interface PricingRule {
@@ -175,6 +177,7 @@ export interface ManualVariantCreatePayload {
   sale_price: string;
   stock: number;
   image_url?: string;
+  image_urls?: string[];
 }
 
 /** POST /admin/products body — creates a manually-sourced product (source becomes "manual"). */
@@ -284,6 +287,24 @@ export interface AuditLog {
   entity_id: string;
   details: Record<string, unknown> | null;
   created_at: string;
+}
+
+/** GET /products/{product_id}/reviews row (public endpoint, no auth required). */
+export interface ReviewOut {
+  id: string;
+  product_id: string;
+  user_id: string;
+  author_name: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}
+
+/** GET /products/{product_id}/reviews response. */
+export interface ReviewSummaryOut {
+  average_rating: number | null;
+  review_count: number;
+  reviews: ReviewOut[];
 }
 
 export interface CredentialFieldSpec {

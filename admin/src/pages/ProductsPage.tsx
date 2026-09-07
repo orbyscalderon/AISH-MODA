@@ -42,6 +42,8 @@ interface ManualVariantRow {
   sale_price: string;
   stock: string;
   image_url: string;
+  /** One URL per line — parsed into a string[] on submit. */
+  image_urls: string;
 }
 
 let manualRowSeq = 0;
@@ -57,7 +59,16 @@ function emptyManualVariantRow(): ManualVariantRow {
     sale_price: '',
     stock: '',
     image_url: '',
+    image_urls: '',
   };
+}
+
+/** Splits a textarea's lines into a trimmed, non-empty URL list. */
+function parseImageUrls(value: string): string[] {
+  return value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== '');
 }
 
 export function ProductsPage() {
@@ -192,6 +203,7 @@ export function ProductsPage() {
         push(`Enter a valid non-negative whole number for stock on SKU ${row.sku}.`, 'error');
         return;
       }
+      const urls = parseImageUrls(row.image_urls);
       variantsPayload.push({
         sku: row.sku.trim(),
         size: row.size.trim() || undefined,
@@ -201,6 +213,7 @@ export function ProductsPage() {
         sale_price: row.sale_price.trim(),
         stock,
         image_url: row.image_url.trim() || undefined,
+        image_urls: urls.length > 0 ? urls : undefined,
       });
     }
 
@@ -461,6 +474,7 @@ export function ProductsPage() {
                       <th className="pb-1 pr-2 font-medium">Sale price</th>
                       <th className="pb-1 pr-2 font-medium">Stock</th>
                       <th className="pb-1 pr-2 font-medium">Image URL</th>
+                      <th className="pb-1 pr-2 font-medium">Gallery URLs</th>
                       <th className="pb-1 font-medium text-right">Actions</th>
                     </tr>
                   </thead>
@@ -537,6 +551,17 @@ export function ProductsPage() {
                               setManualVariantField(row.key, 'image_url', e.target.value)
                             }
                             placeholder="https://…"
+                          />
+                        </td>
+                        <td className="py-1.5 pr-2">
+                          <Textarea
+                            rows={2}
+                            className="w-40 text-xs"
+                            value={row.image_urls}
+                            onChange={(e) =>
+                              setManualVariantField(row.key, 'image_urls', e.target.value)
+                            }
+                            placeholder={'One URL per line…'}
                           />
                         </td>
                         <td className="py-1.5 text-right">
