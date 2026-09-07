@@ -4,6 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict
 
+from app.models.coupon import CouponDiscountType
 from app.models.order import OrderStatus
 from app.models.product import ProductSource, ProductStatus
 
@@ -110,3 +111,75 @@ class ProductCreateIn(BaseModel):
     brand: str | None = None
     category_id: uuid.UUID | None = None
     variants: list[VariantCreateIn]
+
+
+class CouponIn(BaseModel):
+    code: str
+    discount_type: CouponDiscountType
+    discount_value: Decimal
+    min_order_amount: Decimal | None = None
+    max_uses: int | None = None
+    expires_at: datetime | None = None
+    is_active: bool = True
+
+
+class CouponUpdateIn(BaseModel):
+    discount_type: CouponDiscountType | None = None
+    discount_value: Decimal | None = None
+    min_order_amount: Decimal | None = None
+    max_uses: int | None = None
+    expires_at: datetime | None = None
+    is_active: bool | None = None
+
+
+class CouponOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    code: str
+    discount_type: CouponDiscountType
+    discount_value: Decimal
+    min_order_amount: Decimal | None
+    max_uses: int | None
+    used_count: int
+    expires_at: datetime | None
+    is_active: bool
+
+
+class AuditLogOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    admin_id: uuid.UUID
+    action: str
+    entity_type: str
+    entity_id: str | None
+    details: dict | None
+    created_at: datetime
+
+
+class RevenueByDayOut(BaseModel):
+    date: str
+    revenue: Decimal
+    order_count: int
+
+
+class TopProductOut(BaseModel):
+    product_id: str
+    title: str
+    units_sold: int
+    revenue: Decimal
+
+
+class RevenueByCategoryOut(BaseModel):
+    category: str
+    revenue: Decimal
+
+
+class DashboardSummaryOut(BaseModel):
+    total_revenue: Decimal
+    total_orders: int
+    average_order_value: Decimal
+    revenue_by_day: list[RevenueByDayOut]
+    top_products: list[TopProductOut]
+    revenue_by_category: list[RevenueByCategoryOut]

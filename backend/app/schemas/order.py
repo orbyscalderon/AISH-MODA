@@ -26,6 +26,7 @@ class CartItemIn(BaseModel):
 class CheckoutIn(BaseModel):
     items: list[CartItemIn]
     shipping_address: ShippingAddress
+    coupon_code: str | None = None
 
 
 class OrderItemOut(BaseModel):
@@ -47,6 +48,8 @@ class OrderOut(BaseModel):
     payment_method: str | None
     tracking_number: str | None
     total_amount: Decimal
+    coupon_code: str | None
+    discount_amount: Decimal | None
     created_at: datetime
     items: list[OrderItemOut] = []
 

@@ -10,19 +10,24 @@ backend/         API FastAPI + Postgres + Celery (ver backend/README implícito 
     core/         configuración, seguridad (JWT, cifrado Fernet), Celery app
     db/           engine y sesión async de SQLAlchemy
     models/       products, product_variants, categories, orders, order_items,
-                  users, api_credentials, pricing_rules, api_sync_logs
+                  users, api_credentials, pricing_rules, api_sync_logs,
+                  admin_audit_logs, coupons, carts/cart_items
     schemas/      esquemas Pydantic de entrada/salida
     api/v1/       endpoints REST: auth, products, categories, cart, orders, admin
     connectors/   clientes AliExpress / Amazon (PA-API 5.0, SigV4) / RapidAPI
                   (Shein, eBay) + normalizador a esquema único + registry
     services/     pricing (márgenes), currency, fulfillment, catalog (importar +
                   categorías jerárquicas), credentials (lectura/escritura cifrada),
-                  payments (Stripe Checkout + verificación de webhooks), email
-                  (confirmación de pedido, recuperación de contraseña)
-    tasks/        tareas Celery: sync_products (descubrimiento) y sync_stock
-                  (precio/stock), corren por cron via celery beat
-  alembic/         migraciones (0001 esquema inicial, 0002 Stripe + reset de contraseña,
-                   0003 verificación de email + cancelación/reembolso + retry seguro)
+                  payments (Stripe Checkout + verificación de webhooks + cupones),
+                  email (confirmación, reset de contraseña, verificación, carrito
+                  abandonado), analytics (dashboard de ventas), audit (log de admin)
+    tasks/        tareas Celery: sync_products (descubrimiento), sync_stock
+                  (precio/stock), abandoned_carts (recordatorio de carrito) —
+                  corren por cron via celery beat
+  alembic/         migraciones (0001 esquema inicial, 0002 Stripe + reset de
+                   contraseña, 0003 verificación de email + cancelación/reembolso +
+                   retry seguro, 0004 2FA + audit log + cupones + carrito
+                   persistido, 0005 tracking de cupón en la orden)
   scripts/         create_admin.py (crear/promover un admin), seed_demo_data.py
                    (catálogo de ejemplo sin depender de APIs externas)
   tests/
@@ -113,9 +118,24 @@ Para probarlo en local: modo test de Stripe, `stripe listen --forward-to localho
 - **Admin**: `POST /api/v1/admin/sync/products` y `/sync/stock` encolan las tareas de sincronización de inmediato en vez de esperar al horario de `celery_beat` (con timeout duro de 5s si Redis no responde, en vez de colgarse).
 - **Admin**: `POST /api/v1/admin/products` crea un producto `source=manual` con sus variantes directamente (para catálogo propio, no sourced de ningún proveedor externo) — precio de costo/venta se dan explícitamente, sin cálculo automático de margen.
 
-## Seguridad: rate limiting
+## Seguridad: rate limiting, 2FA, headers, auditoría
 
-`/api/v1/auth/login` (10/min), `/api/v1/auth/register` (5/min) y `/api/v1/auth/forgot-password` + `/reset-password` (5/min c/u) están limitados por IP vía `slowapi` (`app/core/rate_limit.py`). El backend de almacenamiento es `RATE_LIMIT_STORAGE_URI` — por defecto `memory://` (funciona sin Redis, pero el límite es por proceso); en producción con varios workers, apuntarlo a Redis (ej. `redis://redis:6379/1`, separado del broker de Celery) para que el límite se respete entre todos. La IP real se lee de `CF-Connecting-IP` cuando la app está detrás de Cloudflare (`get_client_ip` en `rate_limit.py`), con fallback a `X-Forwarded-For` y luego a la conexión directa.
+- **Rate limiting**: `/api/v1/auth/login` (10/min), `/api/v1/auth/register` (5/min) y `/api/v1/auth/forgot-password` + `/reset-password` (5/min c/u) están limitados por IP vía `slowapi` (`app/core/rate_limit.py`). El backend de almacenamiento es `RATE_LIMIT_STORAGE_URI` — por defecto `memory://` (funciona sin Redis, pero el límite es por proceso); en producción con varios workers, apuntarlo a Redis (ej. `redis://redis:6379/1`, separado del broker de Celery) para que el límite se respete entre todos. La IP real se lee de `CF-Connecting-IP` cuando la app está detrás de Cloudflare (`get_client_ip` en `rate_limit.py`), con fallback a `X-Forwarded-For` y luego a la conexión directa.
+- **2FA (TOTP) para admins**: opcional, no forzado — `POST /api/v1/auth/2fa/setup` genera un secreto (cifrado en DB), `POST /2fa/enable` lo confirma con un código real de la app autenticadora, `POST /2fa/disable` lo desactiva. Una vez activo, `POST /auth/login` exige un `totp_code` adicional (form field) para esa cuenta — las cuentas normales del frontend no se ven afectadas, esto solo aplica a `is_admin=true`.
+- **Headers de seguridad**: el backend agrega `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Strict-Transport-Security` a toda respuesta (`app/main.py`); `frontend/public/_headers` y `admin/public/_headers` (formato Cloudflare Pages) agregan además una Content-Security-Policy — la del frontend permite el dominio de Stripe Checkout y de GA4/Meta Pixel, la del admin es más restrictiva al no necesitar ninguno de los dos.
+- **Auditoría de acciones de admin**: cambios de precio/producto/categoría/credenciales/pedidos/cupones quedan registrados en `admin_audit_logs` (quién, qué, cuándo — nunca el valor de un secreto, solo que cambió), consultable vía `GET /api/v1/admin/audit-logs`.
+
+## Cupones de descuento
+
+`POST /api/v1/admin/coupons` crea un cupón (`percent` o `fixed`, monto mínimo de pedido opcional, límite de usos opcional, expiración opcional). En el checkout, `coupon_code` es opcional en `POST /orders/checkout` — se valida (existe, activo, no expirado, no agotado, cumple el mínimo) **antes** de tocar stock, y el descuento se aplica como un cupón real de Stripe creado al vuelo (`stripe.Coupon.create`, `duration=once`) para que se vea correctamente en la página de pago. `used_count` solo se incrementa si la sesión de Stripe se creó con éxito, nunca en un intento fallido.
+
+## Dashboard de ventas
+
+`GET /api/v1/admin/dashboard/summary?days=30` — ingresos totales, ticket promedio, ingresos por día, top 10 productos por ingresos, e ingresos por categoría, calculado solo sobre pedidos realmente confirmados (`paid`/`processing`/`shipped`/`delivered` — nunca `pending` ni `cancelled`). La agregación corre en Python, no SQL específico de Postgres, para no depender del dialecto.
+
+## Carrito persistido y recordatorio de carrito abandonado
+
+`GET/PUT /api/v1/cart` (autenticado) guarda una copia del carrito del cliente en el servidor — la fuente de verdad mientras compra sigue siendo el `localStorage` del frontend, pero el backend recibe una copia cada vez que el carrito cambia (`PUT` reemplaza todo el contenido). Sirve para dos cosas: que el carrito siga al cliente entre dispositivos, y para que `app/tasks/abandoned_carts.py` (corre cada hora vía celery beat) le mande un correo a quien dejó algo en el carrito hace más de 2 horas sin comprar — cada "episodio de abandono" solo genera un correo (se resetea si el carrito vuelve a cambiar).
 
 ## Despliegue en producción
 
@@ -127,6 +147,6 @@ Las carpetas `frontend/public/_redirects` y `admin/public/_redirects` proxean `/
 
 - Cargar credenciales reales de cada proveedor (AliExpress/Amazon/RapidAPI/Stripe) para probar todo end-to-end — hoy los conectores están verificados por estructura/firma y tests con respuestas simuladas, no contra las APIs reales en vivo.
 - Mover el despacho de fulfillment (dentro del webhook de Stripe) a una tarea de Celery si los pedidos empiezan a traer muchos items — hoy corre síncrono dentro de la respuesta al webhook, aceptable para el volumen inicial pero no indefinidamente.
-- Páginas legales (Términos, Privacidad), SEO básico (meta tags/sitemap.xml) y analytics (GA4/Meta Pixel) en el frontend — backend no bloquea nada de esto, es trabajo de `frontend/`.
+- Interfaz en frontend/admin para todo lo agregado en esta pasada (cupón en el checkout, sincronizar carrito con el servidor, activar 2FA, gestionar cupones, ver el dashboard de ventas y el log de auditoría) — el backend ya está completo y probado, falta la UI.
 - Acciones en lote en el panel admin (cambiar precio o forzar sincronización de varios productos a la vez) — hoy es uno por uno o vía `pricing_rules` por categoría.
 - Tests automatizados de frontend/admin (Vitest/Playwright) — hoy el CI de esas dos carpetas solo verifica que compilen.

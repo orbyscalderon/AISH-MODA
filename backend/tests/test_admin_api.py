@@ -23,8 +23,14 @@ async def client():
         async with session_factory() as session:
             yield session
 
+    async with session_factory() as session:
+        admin_user = User(email="admin@test.com", hashed_password="x", is_admin=True)
+        session.add(admin_user)
+        await session.commit()
+        await session.refresh(admin_user)
+
     async def override_get_current_admin() -> User:
-        return User(email="admin@test.com", hashed_password="x", is_admin=True)
+        return admin_user
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_current_admin] = override_get_current_admin

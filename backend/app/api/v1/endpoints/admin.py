@@ -13,17 +13,25 @@ from app.core.celery_app import celery_app
 from app.db.session import get_db
 from app.models.api_credential import ApiCredential
 from app.models.api_sync_log import ApiSyncLog
+from app.models.audit_log import AdminAuditLog
 from app.models.category import Category, category_tree_options
+from app.models.coupon import Coupon
 from app.models.order import Order, OrderStatus
 from app.models.pricing_rule import PricingRule
 from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
+from app.models.user import User
 from app.schemas.admin import (
     AdminOrderUpdateIn,
     ApiCredentialIn,
     ApiCredentialOut,
     ApiSyncLogOut,
+    AuditLogOut,
     CategoryIn,
     CategoryUpdateIn,
+    CouponIn,
+    CouponOut,
+    CouponUpdateIn,
+    DashboardSummaryOut,
     ImportProductIn,
     PricingRuleIn,
     PricingRuleOut,
@@ -35,6 +43,8 @@ from app.schemas.admin import (
 from app.schemas.category import CategoryOut
 from app.schemas.order import OrderOut
 from app.schemas.product import ProductOut
+from app.services.analytics import get_sales_summary
+from app.services.audit import log_admin_action
 from app.services.catalog import slugify, upsert_product
 from app.services.credentials import get_provider_credentials, set_provider_credentials
 from app.services.fulfillment import dispatch_order_item
@@ -99,23 +109,33 @@ async def list_pricing_rules(db: AsyncSession = Depends(get_db)) -> list[Pricing
 
 
 @router.put("/pricing-rules", response_model=PricingRuleOut)
-async def upsert_pricing_rule(payload: PricingRuleIn, db: AsyncSession = Depends(get_db)) -> PricingRule:
+async def upsert_pricing_rule(
+    payload: PricingRuleIn, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> PricingRule:
     rule = await db.scalar(select(PricingRule).where(PricingRule.category_id == payload.category_id))
     if rule:
         rule.margin_percent = payload.margin_percent
     else:
         rule = PricingRule(category_id=payload.category_id, margin_percent=payload.margin_percent)
         db.add(rule)
+    await db.flush()
+    log_admin_action(
+        db, admin.id, "pricing_rule.upsert", "pricing_rule", rule.id,
+        {"category_id": str(payload.category_id) if payload.category_id else None, "margin_percent": str(payload.margin_percent)},
+    )
     await db.commit()
     await db.refresh(rule)
     return rule
 
 
 @router.delete("/pricing-rules/{rule_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_pricing_rule(rule_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_pricing_rule(
+    rule_id: uuid.UUID, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> None:
     rule = await db.get(PricingRule, rule_id)
     if rule:
         await db.delete(rule)
+        log_admin_action(db, admin.id, "pricing_rule.delete", "pricing_rule", rule_id)
         await db.commit()
 
 
@@ -144,7 +164,10 @@ async def list_all_orders(db: AsyncSession = Depends(get_db)) -> list[Order]:
 
 @router.patch("/orders/{order_id}", response_model=OrderOut)
 async def update_order(
-    order_id: uuid.UUID, payload: AdminOrderUpdateIn, db: AsyncSession = Depends(get_db)
+    order_id: uuid.UUID,
+    payload: AdminOrderUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
 ) -> Order:
     order = await db.get(Order, order_id)
     if not order:
@@ -153,6 +176,10 @@ async def update_order(
         order.status = payload.status
     if payload.tracking_number is not None:
         order.tracking_number = payload.tracking_number
+    log_admin_action(
+        db, admin.id, "order.update", "order", order_id,
+        {"status": payload.status.value if payload.status else None, "tracking_number": payload.tracking_number},
+    )
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
     return order
@@ -166,33 +193,45 @@ async def list_credentials(db: AsyncSession = Depends(get_db)) -> list[ApiCreden
 
 
 @router.put("/credentials", response_model=ApiCredentialOut)
-async def upsert_credentials(payload: ApiCredentialIn, db: AsyncSession = Depends(get_db)) -> ApiCredential:
+async def upsert_credentials(
+    payload: ApiCredentialIn, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> ApiCredential:
     cred = await set_provider_credentials(db, payload.provider, payload.payload)
+    # Never log the actual secret values, only which provider's credentials changed.
+    log_admin_action(db, admin.id, "credentials.upsert", "api_credential", payload.provider)
     await db.commit()
     await db.refresh(cred)
     return cred
 
 
 @router.delete("/credentials/{provider}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_credentials(provider: str, db: AsyncSession = Depends(get_db)) -> None:
+async def delete_credentials(
+    provider: str, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> None:
     cred = await db.scalar(select(ApiCredential).where(ApiCredential.provider == provider))
     if cred:
         await db.delete(cred)
+        log_admin_action(db, admin.id, "credentials.delete", "api_credential", provider)
         await db.commit()
 
 
 @router.patch("/products/{product_id}", response_model=ProductOut)
 async def update_product(
-    product_id: uuid.UUID, payload: ProductUpdateIn, db: AsyncSession = Depends(get_db)
+    product_id: uuid.UUID,
+    payload: ProductUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
 ) -> Product:
     stmt = select(Product).options(selectinload(Product.variants)).where(Product.id == product_id)
     product = await db.scalar(stmt)
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
         setattr(product, field, value)
 
+    log_admin_action(db, admin.id, "product.update", "product", product_id, {k: str(v) for k, v in changes.items()})
     await db.commit()
     await db.refresh(product, attribute_names=["variants"])
     return product
@@ -200,15 +239,21 @@ async def update_product(
 
 @router.patch("/products/{product_id}/variants/{variant_id}", response_model=ProductOut)
 async def update_variant(
-    product_id: uuid.UUID, variant_id: uuid.UUID, payload: VariantUpdateIn, db: AsyncSession = Depends(get_db)
+    product_id: uuid.UUID,
+    variant_id: uuid.UUID,
+    payload: VariantUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
 ) -> Product:
     variant = await db.get(ProductVariant, variant_id)
     if not variant or variant.product_id != product_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Variant not found")
 
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
         setattr(variant, field, value)
 
+    log_admin_action(db, admin.id, "variant.update", "product_variant", variant_id, {k: str(v) for k, v in changes.items()})
     await db.commit()
     stmt = select(Product).options(selectinload(Product.variants)).where(Product.id == product_id)
     product = await db.scalar(stmt)
@@ -320,7 +365,9 @@ async def create_manual_product(payload: ProductCreateIn, db: AsyncSession = Dep
 
 
 @router.post("/orders/{order_id}/retry-fulfillment", response_model=OrderOut)
-async def retry_fulfillment(order_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> Order:
+async def retry_fulfillment(
+    order_id: uuid.UUID, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> Order:
     """Only re-dispatches items whose LAST attempt genuinely failed
     (fulfillment_dispatched=False) - never touches items that already succeeded,
     so this can't accidentally re-place a real order with a supplier."""
@@ -345,6 +392,7 @@ async def retry_fulfillment(order_id: uuid.UUID, db: AsyncSession = Depends(get_
         result = await dispatch_order_item(db, product, order, order_item.quantity)
         order_item.fulfillment_dispatched = result.succeeded
 
+    log_admin_action(db, admin.id, "order.retry_fulfillment", "order", order_id, {"items_retried": len(pending_items)})
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
     return order
@@ -375,3 +423,88 @@ async def trigger_product_sync() -> dict[str, str]:
 async def trigger_stock_sync() -> dict[str, str]:
     await _send_task_with_timeout("app.tasks.sync_stock.sync_all_stock")
     return {"message": "Sincronización de stock encolada"}
+
+
+@router.get("/coupons", response_model=list[CouponOut])
+async def list_coupons(db: AsyncSession = Depends(get_db)) -> list[Coupon]:
+    result = await db.scalars(select(Coupon).order_by(Coupon.created_at.desc()))
+    return list(result.all())
+
+
+@router.post("/coupons", response_model=CouponOut, status_code=status.HTTP_201_CREATED)
+async def create_coupon(
+    payload: CouponIn, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> Coupon:
+    code = payload.code.strip().upper()
+    existing = await db.scalar(select(Coupon).where(Coupon.code == code))
+    if existing:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"El código '{code}' ya existe")
+
+    coupon = Coupon(
+        code=code,
+        discount_type=payload.discount_type,
+        discount_value=payload.discount_value,
+        min_order_amount=payload.min_order_amount,
+        max_uses=payload.max_uses,
+        expires_at=payload.expires_at,
+        is_active=payload.is_active,
+    )
+    db.add(coupon)
+    await db.flush()
+    log_admin_action(db, admin.id, "coupon.create", "coupon", coupon.id, {"code": code})
+    await db.commit()
+    await db.refresh(coupon)
+    return coupon
+
+
+@router.patch("/coupons/{coupon_id}", response_model=CouponOut)
+async def update_coupon(
+    coupon_id: uuid.UUID,
+    payload: CouponUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> Coupon:
+    coupon = await db.get(Coupon, coupon_id)
+    if not coupon:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Coupon not found")
+
+    changes = payload.model_dump(exclude_unset=True)
+    for field, value in changes.items():
+        setattr(coupon, field, value)
+
+    log_admin_action(db, admin.id, "coupon.update", "coupon", coupon_id, {k: str(v) for k, v in changes.items()})
+    await db.commit()
+    await db.refresh(coupon)
+    return coupon
+
+
+@router.delete("/coupons/{coupon_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_coupon(
+    coupon_id: uuid.UUID, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> None:
+    coupon = await db.get(Coupon, coupon_id)
+    if coupon:
+        await db.delete(coupon)
+        log_admin_action(db, admin.id, "coupon.delete", "coupon", coupon_id, {"code": coupon.code})
+        await db.commit()
+
+
+@router.get("/audit-logs", response_model=list[AuditLogOut])
+async def list_audit_logs(
+    db: AsyncSession = Depends(get_db),
+    admin_id: uuid.UUID | None = None,
+    action: str | None = None,
+    limit: int = 100,
+) -> list[AdminAuditLog]:
+    stmt = select(AdminAuditLog).order_by(AdminAuditLog.created_at.desc()).limit(limit)
+    if admin_id:
+        stmt = stmt.where(AdminAuditLog.admin_id == admin_id)
+    if action:
+        stmt = stmt.where(AdminAuditLog.action == action)
+    result = await db.scalars(stmt)
+    return list(result.all())
+
+
+@router.get("/dashboard/summary", response_model=DashboardSummaryOut)
+async def dashboard_summary(days: int = 30, db: AsyncSession = Depends(get_db)) -> DashboardSummaryOut:
+    return await get_sales_summary(db, days=days)

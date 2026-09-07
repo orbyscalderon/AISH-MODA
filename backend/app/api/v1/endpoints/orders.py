@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime, timezone
 from decimal import Decimal
 
 import stripe
@@ -9,6 +10,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user, get_current_verified_user
 from app.db.session import get_db
+from app.models.coupon import Coupon, CouponDiscountType
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.product import ProductVariant
 from app.models.user import User
@@ -69,13 +71,22 @@ async def checkout(
         descriptor = " / ".join(filter(None, [variant.product.title, variant.size, variant.color, variant.shade]))
         line_items.append({"title": descriptor, "unit_price": unit_price, "quantity": item.quantity})
 
-    order.total_amount = total
+    coupon: Coupon | None = None
+    discount_amount = Decimal("0")
+    if payload.coupon_code:
+        coupon, discount_amount = await _validate_coupon(db, payload.coupon_code, total)
+        order.coupon_code = coupon.code
+        order.discount_amount = discount_amount
+
+    order.total_amount = total - discount_amount
     db.add(order)
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
 
     try:
-        session = create_checkout_session(order.id, line_items, customer_email=user.email)
+        session = create_checkout_session(
+            order.id, line_items, customer_email=user.email, discount_amount=discount_amount
+        )
     except StripeNotConfigured as exc:
         await _release_reserved_stock(db, order)
         raise HTTPException(
@@ -90,10 +101,40 @@ async def checkout(
         ) from exc
 
     order.stripe_checkout_session_id = session.id
+    if coupon:
+        # Only counted once the Stripe session actually got created - a failed
+        # attempt above already released the stock and shouldn't burn a coupon use too.
+        coupon.used_count += 1
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
 
     return CheckoutOut(order=order, checkout_url=session.url)
+
+
+async def _validate_coupon(db: AsyncSession, code: str, order_total: Decimal) -> tuple[Coupon, Decimal]:
+    coupon = await db.scalar(select(Coupon).where(Coupon.code == code.strip().upper()))
+    if not coupon or not coupon.is_active:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cupón inválido")
+    if coupon.expires_at:
+        expires_at = coupon.expires_at
+        if expires_at.tzinfo is None:
+            expires_at = expires_at.replace(tzinfo=timezone.utc)
+        if expires_at < datetime.now(timezone.utc):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El cupón ha expirado")
+    if coupon.max_uses is not None and coupon.used_count >= coupon.max_uses:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="El cupón ya alcanzó su límite de usos")
+    if coupon.min_order_amount and order_total < Decimal(str(coupon.min_order_amount)):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Este cupón requiere un pedido mínimo de {coupon.min_order_amount}",
+        )
+
+    if coupon.discount_type == CouponDiscountType.percent:
+        discount = (order_total * Decimal(str(coupon.discount_value)) / Decimal("100")).quantize(Decimal("0.01"))
+    else:
+        discount = Decimal(str(coupon.discount_value))
+
+    return coupon, min(discount, order_total)
 
 
 async def _release_reserved_stock(db: AsyncSession, order: Order) -> None:

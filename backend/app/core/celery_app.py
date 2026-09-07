@@ -9,7 +9,7 @@ celery_app = Celery(
     "tienda_abelina",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
-    include=["app.tasks.sync_products", "app.tasks.sync_stock"],
+    include=["app.tasks.sync_products", "app.tasks.sync_stock", "app.tasks.abandoned_carts"],
 )
 
 celery_app.conf.update(
@@ -36,5 +36,9 @@ celery_app.conf.beat_schedule = {
     "sync-products-daily": {
         "task": "app.tasks.sync_products.sync_all_products",
         "schedule": crontab(hour=3, minute=0),
+    },
+    "abandoned-cart-reminders-hourly": {
+        "task": "app.tasks.abandoned_carts.send_abandoned_cart_reminders",
+        "schedule": crontab(minute=30),
     },
 }

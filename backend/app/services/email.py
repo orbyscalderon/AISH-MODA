@@ -79,3 +79,16 @@ async def send_verification_email(to_email: str, verify_url: str) -> None:
     <p>— Tienda Abelina</p>
     """
     await send_email(to_email, subject, html_body)
+
+
+async def send_abandoned_cart_email(to_email: str, item_titles: list[str], cart_url: str) -> None:
+    items_html = "".join(f"<li>{title}</li>" for title in item_titles)
+    subject = "Dejaste algo en tu carrito - Tienda Abelina"
+    html_body = f"""
+    <h2>¿Olvidaste algo?</h2>
+    <p>Todavía tienes estos productos esperándote en tu carrito:</p>
+    <ul>{items_html}</ul>
+    <p><a href="{cart_url}">Volver a mi carrito</a></p>
+    <p>— Tienda Abelina</p>
+    """
+    await send_email(to_email, subject, html_body)

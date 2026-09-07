@@ -26,3 +26,8 @@ class User(Base, TimestampMixin):
     password_reset_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     email_verification_token_hash: Mapped[str | None] = mapped_column(String(64), index=True)
     email_verification_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Encrypted at rest with the same Fernet key as api_credentials (see
+    # core/security.py encrypt_secret/decrypt_secret) - it's a long-lived shared
+    # secret, not a one-time token, so it can't be hashed the way passwords/tokens are.
+    totp_secret: Mapped[str | None] = mapped_column(String(255))
+    totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)

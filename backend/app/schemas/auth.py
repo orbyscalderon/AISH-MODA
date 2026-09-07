@@ -32,3 +32,12 @@ class VerifyEmailIn(BaseModel):
 
 class ResendVerificationIn(BaseModel):
     email: EmailStr
+
+
+class TotpSetupOut(BaseModel):
+    secret: str
+    provisioning_uri: str
+
+
+class TotpCodeIn(BaseModel):
+    code: str

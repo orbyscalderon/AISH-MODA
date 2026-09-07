@@ -1,15 +1,25 @@
 import secrets
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_admin, get_current_user
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
-from app.core.security import create_access_token, hash_password, hash_token, verify_password
+from app.core.security import (
+    create_access_token,
+    decrypt_secret,
+    encrypt_secret,
+    generate_totp_secret,
+    get_totp_provisioning_uri,
+    hash_password,
+    hash_token,
+    verify_password,
+    verify_totp_code,
+)
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
@@ -17,6 +27,8 @@ from app.schemas.auth import (
     ResendVerificationIn,
     ResetPasswordIn,
     Token,
+    TotpCodeIn,
+    TotpSetupOut,
     UserRegister,
     VerifyEmailIn,
 )
@@ -28,6 +40,7 @@ settings = get_settings()
 
 RESET_TOKEN_TTL = timedelta(hours=1)
 VERIFICATION_TOKEN_TTL = timedelta(hours=24)
+TOTP_REQUIRED_DETAIL = "Se requiere código de autenticación de dos factores"
 
 
 def _is_expired(expires_at: datetime | None) -> bool:
@@ -70,11 +83,18 @@ async def register(request: Request, payload: UserRegister, db: AsyncSession = D
 @router.post("/login", response_model=Token)
 @limiter.limit("10/minute")
 async def login(
-    request: Request, form_data: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)
+    request: Request,
+    form_data: OAuth2PasswordRequestForm = Depends(),
+    totp_code: str | None = Form(None),
+    db: AsyncSession = Depends(get_db),
 ) -> Token:
     user = await db.scalar(select(User).where(User.email == form_data.username))
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
+
+    if user.is_admin and user.totp_enabled:
+        if not totp_code or not verify_totp_code(decrypt_secret(user.totp_secret), totp_code):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=TOTP_REQUIRED_DETAIL)
 
     access_token = create_access_token(subject=str(user.id))
     return Token(access_token=access_token)
@@ -148,3 +168,44 @@ async def resend_verification(
 
     # Same response either way - don't leak whether the email is registered or already verified.
     return {"message": "Si el correo existe y no está confirmado, te enviamos un nuevo enlace."}
+
+
+@router.post("/2fa/setup", response_model=TotpSetupOut)
+async def setup_totp(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_admin)) -> TotpSetupOut:
+    """Generates a new secret and stores it (encrypted, not yet enabled) - the
+    plain secret is only ever returned here, right at setup time, so the admin
+    can add it to an authenticator app. /2fa/enable then confirms it actually works."""
+    secret = generate_totp_secret()
+    user.totp_secret = encrypt_secret(secret)
+    user.totp_enabled = False
+    await db.commit()
+    return TotpSetupOut(secret=secret, provisioning_uri=get_totp_provisioning_uri(secret, user.email))
+
+
+@router.post("/2fa/enable")
+async def enable_totp(
+    payload: TotpCodeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_admin)
+) -> dict[str, str]:
+    if not user.totp_secret:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Primero genera un secreto con /2fa/setup")
+    if not verify_totp_code(decrypt_secret(user.totp_secret), payload.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Código incorrecto")
+
+    user.totp_enabled = True
+    await db.commit()
+    return {"message": "Autenticación de dos factores activada."}
+
+
+@router.post("/2fa/disable")
+async def disable_totp(
+    payload: TotpCodeIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_admin)
+) -> dict[str, str]:
+    if not user.totp_enabled or not user.totp_secret:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La autenticación de dos factores no está activada")
+    if not verify_totp_code(decrypt_secret(user.totp_secret), payload.code):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Código incorrecto")
+
+    user.totp_enabled = False
+    user.totp_secret = None
+    await db.commit()
+    return {"message": "Autenticación de dos factores desactivada."}

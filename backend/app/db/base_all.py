@@ -6,6 +6,9 @@ from app.models.order import Order, OrderItem
 from app.models.api_credential import ApiCredential
 from app.models.pricing_rule import PricingRule
 from app.models.api_sync_log import ApiSyncLog
+from app.models.audit_log import AdminAuditLog
+from app.models.coupon import Coupon
+from app.models.cart import Cart, CartItem
 
 __all__ = [
     "Base",
@@ -18,4 +21,8 @@ __all__ = [
     "ApiCredential",
     "PricingRule",
     "ApiSyncLog",
+    "AdminAuditLog",
+    "Coupon",
+    "Cart",
+    "CartItem",
 ]

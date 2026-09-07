@@ -1,6 +1,7 @@
 import hashlib
 from datetime import datetime, timedelta, timezone
 
+import pyotp
 from cryptography.fernet import Fernet
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -48,3 +49,17 @@ def hash_token(token: str) -> str:
     high-entropy random data (not a low-entropy human password), so bcrypt's
     deliberate slowness buys nothing here, just latency."""
     return hashlib.sha256(token.encode()).hexdigest()
+
+
+def generate_totp_secret() -> str:
+    return pyotp.random_base32()
+
+
+def get_totp_provisioning_uri(secret: str, email: str) -> str:
+    return pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="Tienda Abelina Admin")
+
+
+def verify_totp_code(secret: str, code: str) -> bool:
+    # valid_window=1 tolerates the code from one 30s step before/after "now",
+    # which absorbs ordinary clock drift between the server and the phone.
+    return pyotp.totp.TOTP(secret).verify(code, valid_window=1)

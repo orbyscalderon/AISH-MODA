@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -21,6 +21,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    # These are safe on every response, JSON or HTML (they don't affect Swagger UI
+    # at /docs). CSP is deliberately left out here - this backend serves an API
+    # plus /docs/redoc, not customer-facing pages; the actual CSP that matters
+    # belongs to frontend/ and admin/ (see their public/_headers on Cloudflare Pages).
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+    return response
+
 
 app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 # Not versioned under /api/v1 on purpose: Stripe's dashboard is configured with a

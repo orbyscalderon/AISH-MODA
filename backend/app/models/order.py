@@ -33,6 +33,8 @@ class Order(Base, TimestampMixin):
     # Captured from the webhook once payment succeeds; needed to issue a refund
     # if the customer cancels a paid order (Stripe refunds are keyed off this, not the session).
     stripe_payment_intent_id: Mapped[str | None] = mapped_column(String(255))
+    coupon_code: Mapped[str | None] = mapped_column(String(50))
+    discount_amount: Mapped[float | None] = mapped_column(Numeric(10, 2))
 
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
 

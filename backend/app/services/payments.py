@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 import stripe
 
@@ -23,10 +24,25 @@ def create_checkout_session(
     order_id: uuid.UUID,
     line_items: list[dict],
     customer_email: str,
+    discount_amount: Decimal | None = None,
 ) -> stripe.checkout.Session:
     """`line_items`: [{"title": str, "unit_price": Decimal, "quantity": int}, ...].
-    Amounts are sent to Stripe in cents, per their API's convention."""
+    Amounts are sent to Stripe in cents, per their API's convention.
+
+    `discount_amount`, if given, becomes a one-time Stripe Coupon applied to this
+    session - Stripe's `discounts` param needs a real Coupon object server-side
+    (a negative price_data.unit_amount isn't allowed), so one is created fresh for
+    each checkout rather than reusing a shared Stripe coupon."""
     _require_configured()
+
+    kwargs: dict = {}
+    if discount_amount and discount_amount > 0:
+        stripe_coupon = stripe.Coupon.create(
+            amount_off=int(discount_amount * 100),
+            currency=settings.STORE_CURRENCY.lower(),
+            duration="once",
+        )
+        kwargs["discounts"] = [{"coupon": stripe_coupon.id}]
 
     return stripe.checkout.Session.create(
         mode="payment",
@@ -46,6 +62,7 @@ def create_checkout_session(
         metadata={"order_id": str(order_id)},
         success_url=f"{settings.FRONTEND_URL}/order-confirmation/{order_id}?session_id={{CHECKOUT_SESSION_ID}}",
         cancel_url=f"{settings.FRONTEND_URL}/checkout?canceled=1",
+        **kwargs,
     )
 
 
