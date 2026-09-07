@@ -88,6 +88,8 @@ export interface Order {
   total_amount: number
   created_at: string
   items: OrderItem[]
+  coupon_code: string | null
+  discount_amount: string | null
 }
 
 export interface CheckoutResponse {
@@ -107,6 +109,23 @@ export interface CartItem {
   unit_price: number
   quantity: number
   stock: number
+}
+
+export interface ServerCartItem {
+  variant_id: number
+  sku: string
+  title: string
+  size?: string | null
+  color?: string | null
+  shade?: string | null
+  sale_price: number
+  quantity: number
+  image_url?: string | null
+}
+
+export interface ServerCart {
+  items: ServerCartItem[]
+  updated_at: string | null
 }
 
 export interface ProductFilters {

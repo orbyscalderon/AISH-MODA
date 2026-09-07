@@ -3,12 +3,16 @@ import { useAuth } from '@/context/AuthContext';
 
 const navItems = [
   { to: '/', label: 'Product Importer', icon: '📥', end: true },
+  { to: '/dashboard', label: 'Dashboard', icon: '📊' },
   { to: '/products', label: 'Products', icon: '🏷️' },
   { to: '/categories', label: 'Categories', icon: '🗂️' },
   { to: '/pricing', label: 'Pricing Rules', icon: '💲' },
+  { to: '/coupons', label: 'Coupons', icon: '🎟️' },
   { to: '/api-health', label: 'API Health', icon: '📡' },
   { to: '/orders', label: 'Orders', icon: '📦' },
   { to: '/credentials', label: 'Credentials', icon: '🔑' },
+  { to: '/audit-log', label: 'Audit Log', icon: '📝' },
+  { to: '/security', label: 'Seguridad', icon: '🔐' },
 ];
 
 export function Layout() {

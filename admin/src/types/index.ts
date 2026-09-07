@@ -205,6 +205,87 @@ export interface ProviderCredential {
 
 export type CredentialPayload = Record<string, string>;
 
+/** POST /auth/2fa/setup response — the secret is shown once and never exposed again. */
+export interface TwoFactorSetupResponse {
+  secret: string;
+  provisioning_uri: string;
+}
+
+export type DiscountType = 'percent' | 'fixed';
+
+export interface Coupon {
+  id: string;
+  code: string;
+  discount_type: DiscountType;
+  /** Serialized as a decimal string by the backend (e.g. "20.00"). */
+  discount_value: string;
+  min_order_amount: string | null;
+  max_uses: number | null;
+  used_count: number;
+  expires_at: string | null;
+  is_active: boolean;
+}
+
+/** POST /admin/coupons body — `code` is uppercased server-side regardless of casing sent. */
+export interface CouponCreatePayload {
+  code: string;
+  discount_type: DiscountType;
+  discount_value: string;
+  min_order_amount?: string;
+  max_uses?: number;
+  expires_at?: string;
+  is_active?: boolean;
+}
+
+/** PATCH /admin/coupons/{id} body — send only the fields that changed; `code` isn't editable. */
+export interface CouponUpdatePayload {
+  discount_type?: DiscountType;
+  discount_value?: string;
+  min_order_amount?: string | null;
+  max_uses?: number | null;
+  expires_at?: string | null;
+  is_active?: boolean;
+}
+
+export interface RevenueByDay {
+  date: string;
+  revenue: string;
+  order_count: number;
+}
+
+export interface TopProduct {
+  product_id: string;
+  title: string;
+  units_sold: number;
+  revenue: string;
+}
+
+export interface RevenueByCategory {
+  category: string;
+  revenue: string;
+}
+
+/** GET /admin/dashboard/summary response. */
+export interface DashboardSummary {
+  total_revenue: string;
+  total_orders: number;
+  average_order_value: string;
+  revenue_by_day: RevenueByDay[];
+  top_products: TopProduct[];
+  revenue_by_category: RevenueByCategory[];
+}
+
+/** GET /admin/audit-logs row — `details` is free-form JSON that varies per action. */
+export interface AuditLog {
+  id: string;
+  admin_id: string;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  details: Record<string, unknown> | null;
+  created_at: string;
+}
+
 export interface CredentialFieldSpec {
   key: string;
   label: string;

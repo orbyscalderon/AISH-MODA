@@ -14,6 +14,10 @@ import { PricingRulesPage } from '@/pages/PricingRulesPage';
 import { ApiHealthPage } from '@/pages/ApiHealthPage';
 import { OrdersPage } from '@/pages/OrdersPage';
 import { CredentialsPage } from '@/pages/CredentialsPage';
+import { DashboardPage } from '@/pages/DashboardPage';
+import { CouponsPage } from '@/pages/CouponsPage';
+import { AuditLogPage } from '@/pages/AuditLogPage';
+import { SecurityPage } from '@/pages/SecurityPage';
 
 export default function App() {
   return (
@@ -37,6 +41,10 @@ export default function App() {
             <Route path="/api-health" element={<ApiHealthPage />} />
             <Route path="/orders" element={<OrdersPage />} />
             <Route path="/credentials" element={<CredentialsPage />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/coupons" element={<CouponsPage />} />
+            <Route path="/audit-log" element={<AuditLogPage />} />
+            <Route path="/security" element={<SecurityPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

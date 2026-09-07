@@ -2,7 +2,12 @@ import { apiRequest } from './client';
 import type {
   ApiLog,
   ApiLogStatus,
+  AuditLog,
+  Coupon,
+  CouponCreatePayload,
+  CouponUpdatePayload,
   CredentialPayload,
+  DashboardSummary,
   ManualProductCreatePayload,
   Order,
   OrderStatus,
@@ -151,4 +156,42 @@ export function triggerStockSync(): Promise<SyncTriggerResponse> {
   return apiRequest<SyncTriggerResponse>('/admin/sync/stock', {
     method: 'POST',
   });
+}
+
+export function fetchCoupons(): Promise<Coupon[]> {
+  return apiRequest<Coupon[]>('/admin/coupons');
+}
+
+export function createCoupon(payload: CouponCreatePayload): Promise<Coupon> {
+  return apiRequest<Coupon>('/admin/coupons', {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function updateCoupon(couponId: string, patch: CouponUpdatePayload): Promise<Coupon> {
+  return apiRequest<Coupon>(`/admin/coupons/${couponId}`, {
+    method: 'PATCH',
+    body: patch,
+  });
+}
+
+export function deleteCoupon(couponId: string): Promise<void> {
+  return apiRequest<void>(`/admin/coupons/${couponId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function fetchDashboardSummary(days: number): Promise<DashboardSummary> {
+  return apiRequest<DashboardSummary>('/admin/dashboard/summary', {
+    query: { days },
+  });
+}
+
+export function fetchAuditLogs(filters: {
+  admin_id?: string;
+  action?: string;
+  limit?: number;
+}): Promise<AuditLog[]> {
+  return apiRequest<AuditLog[]>('/admin/audit-logs', { query: filters });
 }

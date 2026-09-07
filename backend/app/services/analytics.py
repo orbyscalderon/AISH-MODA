@@ -69,7 +69,9 @@ async def get_sales_summary(db: AsyncSession, days: int = 30) -> DashboardSummar
             category_stats[category_name] = category_stats.get(category_name, Decimal("0")) + item_revenue
 
     total_orders = len(orders)
-    average_order_value = (total_revenue / total_orders).quantize(Decimal("0.01")) if total_orders else Decimal("0")
+    average_order_value = (
+        (total_revenue / total_orders).quantize(Decimal("0.01")) if total_orders else Decimal("0.00")
+    )
 
     return DashboardSummaryOut(
         total_revenue=total_revenue.quantize(Decimal("0.01")),

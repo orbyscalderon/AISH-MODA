@@ -17,7 +17,7 @@ interface AuthContextValue {
   user: User | null;
   status: AuthStatus;
   error: string | null;
-  login: (email: string, password: string) => Promise<void>;
+  login: (email: string, password: string, totpCode?: string) => Promise<void>;
   logout: () => void;
 }
 
@@ -62,10 +62,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handler);
   }, []);
 
-  const login = useCallback(async (email: string, password: string) => {
+  const login = useCallback(async (email: string, password: string, totpCode?: string) => {
     setError(null);
     try {
-      const res = await loginRequest(email, password);
+      const res = await loginRequest(email, password, totpCode);
       setToken(res.access_token);
       await loadMe();
     } catch (err) {

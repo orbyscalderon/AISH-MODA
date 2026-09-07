@@ -1,8 +1,32 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import type { CartItem, Product, Variant } from '../types'
+import { useAuth } from './AuthContext'
+import { fetchServerCart, syncServerCart } from '../lib/api'
+import type { CartItem, Product, ServerCartItem, Variant } from '../types'
 
 const STORAGE_KEY = 'abelina_cart'
+const SYNC_DEBOUNCE_MS = 800
+
+function serverItemToCartItem(item: ServerCartItem): CartItem {
+  return {
+    variant_id: item.variant_id,
+    // GET /cart doesn't return product_id or stock. product_id isn't read
+    // anywhere else in the app after an item is added, so a placeholder is
+    // harmless; stock is re-validated for real against /cart/validate at
+    // checkout, so a generous placeholder here only affects the max quantity
+    // shown in the cart UI until that revalidation happens.
+    product_id: 0,
+    product_title: item.title,
+    sku: item.sku,
+    size: item.size,
+    color: item.color,
+    shade: item.shade,
+    image_url: item.image_url,
+    unit_price: item.sale_price,
+    quantity: item.quantity,
+    stock: 99,
+  }
+}
 
 interface CartContextValue {
   items: CartItem[]
@@ -41,12 +65,62 @@ function saveCart(items: CartItem[]) {
 }
 
 export function CartProvider({ children }: { children: ReactNode }) {
+  const { isAuthenticated } = useAuth()
   const [items, setItems] = useState<CartItem[]>(() => loadCart())
   const [isOpen, setIsOpen] = useState(false)
+  // Set right after loading the server cart into local state, so the very
+  // next sync effect doesn't immediately PUT that same data straight back.
+  const skipNextSyncRef = useRef(false)
 
   useEffect(() => {
     saveCart(items)
   }, [items])
+
+  // On login (or app load, if already authenticated), pull the server's copy
+  // of the cart. Merge strategy: if the server has a saved cart and the local
+  // one is empty, load the server cart in (picks up a cart from another
+  // device/session). If the local cart already has items, we leave it alone
+  // and let it win — the customer is actively shopping right now, and a
+  // silent line-item merge risks surprising quantity changes. Simple and
+  // good enough for a nice-to-have; not a full conflict-resolution system.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    let cancelled = false
+    fetchServerCart()
+      .then((serverCart) => {
+        if (cancelled) return
+        if (serverCart.items.length > 0 && items.length === 0) {
+          skipNextSyncRef.current = true
+          setItems(serverCart.items.map(serverItemToCartItem))
+        }
+      })
+      .catch((err) => {
+        console.error('No se pudo cargar el carrito guardado del servidor.', err)
+      })
+    return () => {
+      cancelled = true
+    }
+    // Only re-run when auth state changes, not on every local cart edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated])
+
+  // Mirror local cart changes to the server for signed-in users, debounced so
+  // rapid quantity clicks don't fire a request each time. This is a
+  // background convenience (cross-device cart + abandoned-cart emails), so
+  // failures are logged and otherwise ignored — never surfaced to the shopper.
+  useEffect(() => {
+    if (!isAuthenticated) return
+    if (skipNextSyncRef.current) {
+      skipNextSyncRef.current = false
+      return
+    }
+    const handle = setTimeout(() => {
+      syncServerCart(items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity }))).catch((err) => {
+        console.error('No se pudo sincronizar el carrito con el servidor.', err)
+      })
+    }, SYNC_DEBOUNCE_MS)
+    return () => clearTimeout(handle)
+  }, [items, isAuthenticated])
 
   const addItem = useCallback((product: Product, variant: Variant, quantity = 1) => {
     setItems((prev) => {

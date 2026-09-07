@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
+import { TWO_FACTOR_REQUIRED_DETAIL } from '@/api/auth';
 import { useAuth } from '@/context/AuthContext';
 import { Button, Input, Spinner } from '@/components/ui';
 
@@ -7,6 +8,8 @@ export function LoginPage() {
   const { login, status } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [needsTotp, setNeedsTotp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,9 +21,22 @@ export function LoginPage() {
     setError(null);
     setSubmitting(true);
     try {
-      await login(email, password);
+      await login(email, password, needsTotp ? totpCode : undefined);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      const message = err instanceof Error ? err.message : 'Login failed';
+      if (message === TWO_FACTOR_REQUIRED_DETAIL) {
+        // First pass (no code yet): just reveal the field, no need to alarm the user.
+        // Second pass (code already sent): the backend returns this same detail for a wrong
+        // code too, so surface it as an invalid-code error and let them retry.
+        if (needsTotp) {
+          setError('Código incorrecto. Inténtalo de nuevo.');
+        } else {
+          setNeedsTotp(true);
+        }
+        setTotpCode('');
+      } else {
+        setError(message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -50,6 +66,7 @@ export function LoginPage() {
               type="email"
               autoComplete="username"
               required
+              disabled={needsTotp}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@tiendaabelina.com"
@@ -64,11 +81,35 @@ export function LoginPage() {
               type="password"
               autoComplete="current-password"
               required
+              disabled={needsTotp}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
             />
           </div>
+
+          {needsTotp && (
+            <div>
+              <label htmlFor="totp" className="mb-1 block text-xs font-medium text-surface-600">
+                Código de autenticación (6 dígitos)
+              </label>
+              <Input
+                id="totp"
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                autoFocus
+                required
+                maxLength={6}
+                value={totpCode}
+                onChange={(e) => setTotpCode(e.target.value)}
+                placeholder="000000"
+              />
+              <p className="mt-1 text-xs text-surface-400">
+                Ingresa el código de tu app de autenticación para {email}.
+              </p>
+            </div>
+          )}
 
           {error && (
             <p className="rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
@@ -76,8 +117,22 @@ export function LoginPage() {
 
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting && <Spinner />}
-            Sign in
+            {needsTotp ? 'Verify and sign in' : 'Sign in'}
           </Button>
+
+          {needsTotp && (
+            <button
+              type="button"
+              onClick={() => {
+                setNeedsTotp(false);
+                setTotpCode('');
+                setError(null);
+              }}
+              className="w-full text-center text-xs text-surface-400 hover:text-surface-600"
+            >
+              Back to email and password
+            </button>
+          )}
         </form>
 
         <p className="mt-4 text-center text-xs text-surface-400">

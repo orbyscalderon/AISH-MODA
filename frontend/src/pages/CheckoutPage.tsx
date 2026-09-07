@@ -50,6 +50,14 @@ export function CheckoutPage() {
   const [resendState, setResendState] = useState<'idle' | 'sending' | 'sent'>('idle')
   const [showCanceledNotice, setShowCanceledNotice] = useState(searchParams.get('canceled') === '1')
 
+  const [couponCode, setCouponCode] = useState('')
+  const [couponError, setCouponError] = useState<string | null>(null)
+  // There's no endpoint to preview a coupon before submitting, so the discount
+  // is only known once the order comes back from a successful checkout. We
+  // hold onto it here to show it in the summary for a moment before the
+  // redirect to Stripe.
+  const [appliedDiscount, setAppliedDiscount] = useState<{ code: string; amount: number } | null>(null)
+
   async function handleResendVerification() {
     if (!user) return
     setResendState('sending')
@@ -98,14 +106,27 @@ export function CheckoutPage() {
     if (!validation || validation.lines.length === 0) return
 
     setSubmitError(null)
+    setCouponError(null)
     setNeedsVerification(false)
     setIsSubmitting(true)
+    const trimmedCoupon = couponCode.trim()
     try {
-      const { checkout_url } = await checkout({
+      const { order, checkout_url } = await checkout({
         items: validation.lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity })),
         shipping_address: address,
+        ...(trimmedCoupon ? { coupon_code: trimmedCoupon } : {}),
       })
       clearCart()
+      const discountAmount = order.discount_amount ? Number(order.discount_amount) : 0
+      if (order.coupon_code && discountAmount > 0) {
+        // Briefly show the applied discount in the summary before leaving for
+        // Stripe, since this is the only moment the customer sees it worked.
+        setAppliedDiscount({ code: order.coupon_code, amount: discountAmount })
+        setTimeout(() => {
+          window.location.href = checkout_url
+        }, 1500)
+        return
+      }
       // Redirect to Stripe's hosted checkout page; payment isn't confirmed yet,
       // so we don't navigate to the confirmation screen here.
       window.location.href = checkout_url
@@ -115,6 +136,11 @@ export function CheckoutPage() {
       } else if (err instanceof ApiError && err.status === 403) {
         setSubmitError(err.message || 'Debes confirmar tu correo antes de poder comprar.')
         setNeedsVerification(true)
+      } else if (err instanceof ApiError && err.status === 400 && trimmedCoupon) {
+        // The only thing that can make /orders/checkout 400 with a valid,
+        // in-stock cart is a bad coupon, so surface it right by the field
+        // instead of the generic error banner, and let them fix or clear it.
+        setCouponError(err.message || 'No se pudo aplicar el cupón.')
       } else {
         setSubmitError(err instanceof Error ? err.message : 'No se pudo completar el pedido.')
       }
@@ -291,9 +317,43 @@ export function CheckoutPage() {
                   )
                 })}
               </ul>
+
+              <div className="mt-4 border-t border-ink-100 pt-4">
+                <label htmlFor="coupon_code" className="label">
+                  Código de descuento
+                </label>
+                <input
+                  id="coupon_code"
+                  className="input mt-1"
+                  placeholder="Ej. BIENVENIDA10"
+                  value={couponCode}
+                  onChange={(e) => {
+                    setCouponCode(e.target.value)
+                    setCouponError(null)
+                  }}
+                  disabled={isSubmitting || !!appliedDiscount}
+                  autoCapitalize="characters"
+                />
+                {couponError ? (
+                  <p className="mt-1 text-xs text-blush-600">{couponError}</p>
+                ) : (
+                  <p className="mt-1 text-xs text-ink-400">
+                    Lo validaremos al confirmar tu pedido.
+                  </p>
+                )}
+              </div>
+
+              {appliedDiscount && (
+                <div className="mt-3 flex justify-between text-sm text-emerald-700">
+                  <span>Descuento ({appliedDiscount.code})</span>
+                  <span className="font-medium">-{formatPrice(appliedDiscount.amount)}</span>
+                </div>
+              )}
               <div className="mt-4 flex justify-between border-t border-ink-100 pt-4 text-sm">
                 <span className="text-ink-500">Total</span>
-                <span className="text-lg font-semibold text-ink-900">{formatPrice(validation?.total ?? 0)}</span>
+                <span className="text-lg font-semibold text-ink-900">
+                  {formatPrice(Math.max((validation?.total ?? 0) - (appliedDiscount?.amount ?? 0), 0))}
+                </span>
               </div>
             </>
           )}

@@ -7,6 +7,7 @@ import type {
   Order,
   Product,
   ProductFilters,
+  ServerCart,
   ShippingAddress,
   User,
 } from '../types'
@@ -211,11 +212,35 @@ export async function validateCart(
   }
 }
 
+// Server-persisted cart (cross-device sync + abandoned-cart reminders). The
+// client's source of truth stays CartContext's localStorage-backed state;
+// these just mirror it to the server in the background for signed-in users.
+export async function fetchServerCart(): Promise<ServerCart> {
+  try {
+    const { data } = await api.get<ServerCart>('/cart')
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function syncServerCart(
+  items: { variant_id: number; quantity: number }[],
+): Promise<ServerCart> {
+  try {
+    const { data } = await api.put<ServerCart>('/cart', items)
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
 // ---------- Orders ----------
 
 export async function checkout(payload: {
   items: { variant_id: number; quantity: number }[]
   shipping_address: ShippingAddress
+  coupon_code?: string
 }): Promise<CheckoutResponse> {
   try {
     const { data } = await api.post<CheckoutResponse>('/orders/checkout', payload)
