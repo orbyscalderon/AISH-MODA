@@ -9,6 +9,8 @@ from app.models.api_sync_log import ApiSyncLog
 from app.models.audit_log import AdminAuditLog
 from app.models.coupon import Coupon
 from app.models.cart import Cart, CartItem
+from app.models.review import Review
+from app.models.wishlist import WishlistItem
 
 __all__ = [
     "Base",
@@ -25,4 +27,6 @@ __all__ = [
     "Coupon",
     "Cart",
     "CartItem",
+    "Review",
+    "WishlistItem",
 ]

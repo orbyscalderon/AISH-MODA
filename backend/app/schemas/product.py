@@ -17,6 +17,7 @@ class ProductVariantOut(BaseModel):
     sale_price: Decimal
     stock: int
     image_url: str | None
+    image_urls: list[str] | None
 
 
 class ProductOut(BaseModel):

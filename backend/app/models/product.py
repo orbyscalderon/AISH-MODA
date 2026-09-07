@@ -1,7 +1,7 @@
 import enum
 import uuid
 
-from sqlalchemy import Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Enum, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -54,5 +54,9 @@ class ProductVariant(Base, TimestampMixin):
     sale_price: Mapped[float] = mapped_column(Numeric(10, 2), nullable=False)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     image_url: Mapped[str | None] = mapped_column(String(1000))
+    # Full gallery, including image_url as its first entry when populated - kept
+    # separate (rather than replacing image_url) so every existing caller that
+    # only cares about "the" image keeps working unchanged.
+    image_urls: Mapped[list[str] | None] = mapped_column(JSON)
 
     product: Mapped["Product"] = relationship(back_populates="variants")

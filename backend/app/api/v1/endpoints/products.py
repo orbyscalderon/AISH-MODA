@@ -2,13 +2,17 @@ import uuid
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
+from app.models.review import Review
+from app.models.user import User
 from app.schemas.product import ProductOut
+from app.schemas.review import ReviewIn, ReviewOut, ReviewSummaryOut
 
 router = APIRouter()
 
@@ -65,3 +69,64 @@ async def get_product(product_id: uuid.UUID, db: AsyncSession = Depends(get_db))
     if not product:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
     return product
+
+
+def _author_name(user: User) -> str:
+    return user.full_name or "Cliente verificado"
+
+
+def _to_review_out(review: Review, user: User) -> ReviewOut:
+    return ReviewOut(
+        id=review.id,
+        product_id=review.product_id,
+        user_id=review.user_id,
+        author_name=_author_name(user),
+        rating=review.rating,
+        comment=review.comment,
+        created_at=review.created_at,
+    )
+
+
+@router.get("/{product_id}/reviews", response_model=ReviewSummaryOut)
+async def list_product_reviews(product_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> ReviewSummaryOut:
+    stmt = (
+        select(Review)
+        .options(selectinload(Review.user))
+        .where(Review.product_id == product_id)
+        .order_by(Review.created_at.desc())
+    )
+    reviews = (await db.scalars(stmt)).all()
+
+    avg_rating, count = (
+        await db.execute(select(func.avg(Review.rating), func.count(Review.id)).where(Review.product_id == product_id))
+    ).one()
+
+    return ReviewSummaryOut(
+        average_rating=round(float(avg_rating), 2) if avg_rating is not None else None,
+        review_count=count,
+        reviews=[_to_review_out(r, r.user) for r in reviews],
+    )
+
+
+@router.post("/{product_id}/reviews", response_model=ReviewOut, status_code=status.HTTP_201_CREATED)
+async def create_product_review(
+    product_id: uuid.UUID,
+    payload: ReviewIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> ReviewOut:
+    product = await db.get(Product, product_id)
+    if not product:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Product not found")
+
+    existing = await db.scalar(select(Review).where(Review.product_id == product_id, Review.user_id == user.id))
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="Ya dejaste una reseña para este producto"
+        )
+
+    review = Review(product_id=product_id, user_id=user.id, rating=payload.rating, comment=payload.comment)
+    db.add(review)
+    await db.commit()
+    await db.refresh(review)
+    return _to_review_out(review, user)

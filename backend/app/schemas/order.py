@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, EmailStr
 
 from app.models.order import OrderStatus
 
@@ -27,6 +27,7 @@ class CheckoutIn(BaseModel):
     items: list[CartItemIn]
     shipping_address: ShippingAddress
     coupon_code: str | None = None
+    guest_email: EmailStr | None = None
 
 
 class OrderItemOut(BaseModel):
@@ -43,7 +44,8 @@ class OrderOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    user_id: uuid.UUID
+    user_id: uuid.UUID | None
+    guest_email: str | None
     status: OrderStatus
     payment_method: str | None
     tracking_number: str | None

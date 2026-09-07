@@ -8,7 +8,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_optional_verified_user
 from app.db.base_all import Base
 from app.db.session import get_db
 from app.main import app
@@ -35,6 +35,7 @@ async def client():
 
     app.dependency_overrides[get_db] = override_get_db
     app.dependency_overrides[get_current_user] = override_get_current_user
+    app.dependency_overrides[get_optional_verified_user] = override_get_current_user
 
     async with session_factory() as session:
         session.add(test_user)

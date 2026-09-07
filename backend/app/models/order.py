@@ -21,7 +21,10 @@ class Order(Base, TimestampMixin):
     __tablename__ = "orders"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    # Null for a guest checkout - exactly one of user_id/guest_email is set, enforced
+    # in the checkout endpoint (not a DB constraint, to keep this portable across dialects).
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    guest_email: Mapped[str | None] = mapped_column(String(255))
     status: Mapped[OrderStatus] = mapped_column(Enum(OrderStatus), default=OrderStatus.pending)
     payment_method: Mapped[str | None] = mapped_column(String(100))
     shipping_address: Mapped[dict] = mapped_column(JSON, nullable=False)

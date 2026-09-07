@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user, get_current_verified_user
+from app.api.deps import get_current_user, get_current_verified_user, get_optional_verified_user
 from app.db.session import get_db
 from app.models.coupon import Coupon, CouponDiscountType
 from app.models.order import Order, OrderItem, OrderStatus
@@ -24,19 +24,31 @@ router = APIRouter()
 async def checkout(
     payload: CheckoutIn,
     db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_verified_user),
+    user: User | None = Depends(get_optional_verified_user),
 ) -> CheckoutOut:
     """Reserves stock and creates a pending Order, then hands off to a Stripe
     Checkout Session for the actual charge. The order only moves to `paid` (and
     fulfillment only dispatches to suppliers) once Stripe confirms payment via
     the /webhooks/stripe endpoint - never here, so a customer who never pays
     never triggers a real supplier purchase.
+
+    Works for both a logged-in (verified) customer and a guest - guests skip
+    the email-verification requirement entirely (there's no account to verify)
+    but must supply `guest_email`, which Stripe treats the same way as a
+    registered customer's email for receipts/the payment page.
     """
     if not payload.items:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cart is empty")
 
+    if not user and not payload.guest_email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="guest_email es obligatorio para comprar sin iniciar sesión.",
+        )
+
     order = Order(
-        user_id=user.id,
+        user_id=user.id if user else None,
+        guest_email=None if user else payload.guest_email,
         status=OrderStatus.pending,
         payment_method="stripe",
         shipping_address=payload.shipping_address.model_dump(),
@@ -83,9 +95,10 @@ async def checkout(
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
 
+    customer_email = user.email if user else payload.guest_email
     try:
         session = create_checkout_session(
-            order.id, line_items, customer_email=user.email, discount_amount=discount_amount
+            order.id, line_items, customer_email=customer_email, discount_amount=discount_amount
         )
     except StripeNotConfigured as exc:
         await _release_reserved_stock(db, order)
@@ -161,6 +174,21 @@ async def list_my_orders(
     )
     result = await db.scalars(stmt)
     return list(result.all())
+
+
+@router.get("/guest/{order_id}", response_model=OrderOut)
+async def get_guest_order(order_id: uuid.UUID, email: str, db: AsyncSession = Depends(get_db)) -> Order:
+    """No auth - a guest proves ownership by knowing both the order id (a UUID,
+    not guessable) and the email they checked out with, so this can't be used
+    to enumerate other people's orders by id alone. Registered before
+    `/{order_id}` so "guest" isn't swallowed as an attempted UUID there."""
+    stmt = select(Order).options(selectinload(Order.items)).where(
+        Order.id == order_id, Order.guest_email == email, Order.user_id.is_(None)
+    )
+    order = await db.scalar(stmt)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return order
 
 
 @router.get("/{order_id}", response_model=OrderOut)

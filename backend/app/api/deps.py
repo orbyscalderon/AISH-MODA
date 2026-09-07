@@ -9,6 +9,9 @@ from app.db.session import get_db
 from app.models.user import User
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
+# auto_error=False: missing/invalid token means "anonymous", not a 401 - used
+# where guest checkout is allowed alongside authenticated checkout.
+oauth2_scheme_optional = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
 
 async def get_current_user(
@@ -38,6 +41,29 @@ async def get_current_admin(user: User = Depends(get_current_user)) -> User:
 async def get_current_verified_user(user: User = Depends(get_current_user)) -> User:
     """Login stays open to unverified accounts (less friction), but real money
     (checkout) requires a confirmed email first."""
+    if not user.is_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Debes confirmar tu correo antes de poder comprar. Revisa tu bandeja de entrada.",
+        )
+    return user
+
+
+async def get_optional_verified_user(
+    token: str | None = Depends(oauth2_scheme_optional), db: AsyncSession = Depends(get_db)
+) -> User | None:
+    """For checkout: returns None for a guest (no/invalid token) rather than 401ing,
+    so the endpoint can decide between the authenticated and guest paths itself.
+    A present-but-unverified account is still rejected here (matches the logged-in
+    checkout rule) rather than silently falling back to "treat them as a guest"."""
+    if not token:
+        return None
+    user_id = decode_access_token(token)
+    if not user_id:
+        return None
+    user = await db.get(User, uuid.UUID(user_id))
+    if not user or not user.is_active:
+        return None
     if not user.is_verified:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,

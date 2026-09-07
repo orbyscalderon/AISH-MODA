@@ -40,21 +40,57 @@ async def send_email(to_email: str, subject: str, html_body: str) -> None:
     await asyncio.to_thread(_send_email_sync, to_email, subject, html_body)
 
 
+async def _resolve_order_recipient(db: AsyncSession, order: Order) -> tuple[str, str] | None:
+    """Returns (email, display_name) for either a registered customer or a guest
+    order - guest orders have no User row, just the email captured at checkout."""
+    if order.user_id:
+        user = await db.get(User, order.user_id)
+        if not user:
+            return None
+        return user.email, (user.full_name or user.email)
+    if order.guest_email:
+        return order.guest_email, order.guest_email
+    return None
+
+
 async def send_order_confirmation_email(db: AsyncSession, order: Order) -> None:
-    user = await db.get(User, order.user_id)
-    if not user:
+    recipient = await _resolve_order_recipient(db, order)
+    if not recipient:
         return
+    email, display_name = recipient
 
     order_ref = str(order.id)[:8]
     subject = f"Confirmación de tu pedido #{order_ref} - Tienda Abelina"
     html_body = f"""
-    <h2>¡Gracias por tu compra, {user.full_name or user.email}!</h2>
+    <h2>¡Gracias por tu compra, {display_name}!</h2>
     <p>Tu pedido <strong>#{order_ref}</strong> fue confirmado y ya está en preparación.</p>
     <p><strong>Total pagado:</strong> {settings.STORE_CURRENCY} {order.total_amount}</p>
     <p>Puedes revisar el estado y el número de seguimiento desde tu cuenta en la tienda.</p>
     <p>— Tienda Abelina</p>
     """
-    await send_email(user.email, subject, html_body)
+    await send_email(email, subject, html_body)
+
+
+async def send_shipping_notification_email(db: AsyncSession, order: Order) -> None:
+    recipient = await _resolve_order_recipient(db, order)
+    if not recipient:
+        return
+    email, display_name = recipient
+
+    order_ref = str(order.id)[:8]
+    subject = f"Tu pedido #{order_ref} fue enviado - Tienda Abelina"
+    tracking_line = (
+        f"<p><strong>Número de seguimiento:</strong> {order.tracking_number}</p>"
+        if order.tracking_number
+        else ""
+    )
+    html_body = f"""
+    <h2>¡Tu pedido va en camino, {display_name}!</h2>
+    <p>Tu pedido <strong>#{order_ref}</strong> fue enviado.</p>
+    {tracking_line}
+    <p>— Tienda Abelina</p>
+    """
+    await send_email(email, subject, html_body)
 
 
 async def send_password_reset_email(to_email: str, reset_url: str) -> None:

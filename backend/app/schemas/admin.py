@@ -81,6 +81,7 @@ class VariantUpdateIn(BaseModel):
     sale_price: Decimal | None = None
     stock: int | None = None
     image_url: str | None = None
+    image_urls: list[str] | None = None
 
 
 class CategoryIn(BaseModel):
@@ -103,6 +104,7 @@ class VariantCreateIn(BaseModel):
     sale_price: Decimal
     stock: int = 0
     image_url: str | None = None
+    image_urls: list[str] | None = None
 
 
 class ProductCreateIn(BaseModel):

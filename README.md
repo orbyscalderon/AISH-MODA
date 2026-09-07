@@ -11,9 +11,11 @@ backend/         API FastAPI + Postgres + Celery (ver backend/README implícito 
     db/           engine y sesión async de SQLAlchemy
     models/       products, product_variants, categories, orders, order_items,
                   users, api_credentials, pricing_rules, api_sync_logs,
-                  admin_audit_logs, coupons, carts/cart_items
+                  admin_audit_logs, coupons, carts/cart_items, reviews,
+                  wishlist_items
     schemas/      esquemas Pydantic de entrada/salida
-    api/v1/       endpoints REST: auth, products, categories, cart, orders, admin
+    api/v1/       endpoints REST: auth, products (+ reseñas), categories, cart,
+                  orders (+ checkout de invitado), admin, wishlist
     connectors/   clientes AliExpress / Amazon (PA-API 5.0, SigV4) / RapidAPI
                   (Shein, eBay) + normalizador a esquema único + registry
     services/     pricing (márgenes), currency, fulfillment, catalog (importar +
@@ -27,7 +29,8 @@ backend/         API FastAPI + Postgres + Celery (ver backend/README implícito 
   alembic/         migraciones (0001 esquema inicial, 0002 Stripe + reset de
                    contraseña, 0003 verificación de email + cancelación/reembolso +
                    retry seguro, 0004 2FA + audit log + cupones + carrito
-                   persistido, 0005 tracking de cupón en la orden)
+                   persistido, 0005 tracking de cupón en la orden, 0006 checkout
+                   de invitado + reseñas + wishlist + galería de imágenes)
   scripts/         create_admin.py (crear/promover un admin), seed_demo_data.py
                    (catálogo de ejemplo sin depender de APIs externas)
   tests/
@@ -103,13 +106,21 @@ El conector de Amazon no solo trae el ASIN buscado: al importar (`GetItems`), ta
 
 Para probarlo en local: modo test de Stripe, `stripe listen --forward-to localhost:8000/webhooks/stripe` reenvía los eventos del webhook a tu máquina y te da un `whsec_...` temporal para `STRIPE_WEBHOOK_SECRET`.
 
-## Correo: confirmación de pedido y recuperación de contraseña
+## Correo: confirmación de pedido, envío, y recuperación de contraseña
 
 `app/services/email.py` envía por SMTP estándar (funciona con Gmail, SES, SendGrid, Mailgun, el relay SMTP de Resend, etc. — cambiar de proveedor es solo cambiar las variables `SMTP_*`). Si `SMTP_HOST` no está configurado, los envíos se omiten silenciosamente (con un log), así que el checkout y el registro nunca fallan por falta de correo configurado en desarrollo.
 
 - **Confirmación de pedido**: se envía automáticamente desde el webhook de Stripe, justo después de despachar el fulfillment.
+- **Notificación de envío**: `PATCH /api/v1/admin/orders/{id}` manda un correo automático la primera vez que el pedido pasa a `shipped`, o si se le agrega número de seguimiento después de ya estar `shipped` — nunca se manda dos veces por el mismo evento.
 - **Recuperación de contraseña**: `POST /api/v1/auth/forgot-password` (`{email}`, siempre responde 200 exista o no la cuenta, para no filtrar qué correos están registrados) genera un token de un solo uso (hash SHA-256 en DB, expira en 1 hora) y envía el enlace; `POST /api/v1/auth/reset-password` (`{token, new_password}`) lo consume. Ambos limitados a 5/min por IP.
-- **Verificación de email**: el registro (`POST /api/v1/auth/register`) crea la cuenta con `is_verified=false` y manda un enlace de confirmación (`POST /api/v1/auth/verify-email`, token expira en 24h; `POST /api/v1/auth/resend-verification` para reenviarlo, 5/min). El login no la exige, pero **el checkout sí** — `get_current_verified_user` en `app/api/deps.py` devuelve 403 si el correo no está confirmado.
+- **Verificación de email**: el registro (`POST /api/v1/auth/register`) crea la cuenta con `is_verified=false` y manda un enlace de confirmación (`POST /api/v1/auth/verify-email`, token expira en 24h; `POST /api/v1/auth/resend-verification` para reenviarlo, 5/min). El login no la exige, pero **el checkout de un usuario registrado sí** — `get_current_verified_user`/`get_optional_verified_user` en `app/api/deps.py` devuelven 403 si el correo no está confirmado (un invitado, ver abajo, se salta esto por completo).
+
+## Checkout de invitado, reseñas y lista de deseos
+
+- **Checkout sin cuenta**: `POST /orders/checkout` funciona con o sin token — si no hay `Authorization: Bearer`, el request debe traer `guest_email` en su lugar (400 si falta ambos). La orden queda con `user_id=null` y `guest_email` guardado; el email de confirmación/envío se manda ahí igual que a un usuario registrado. Un invitado consulta su pedido con `GET /orders/guest/{order_id}?email=...` (sin login — probar el id de la orden junto con el correo es suficiente prueba de dueño, ya que el id no es adivinable) pero no puede cancelarlo desde ahí todavía (eso sigue requiriendo cuenta; un invitado que necesite cancelar contacta soporte).
+- **Reseñas**: `GET /products/{id}/reviews` (público, trae `average_rating` + lista) y `POST /products/{id}/reviews` (autenticado, `{rating: 1-5, comment?}`, una reseña por usuario por producto — 400 en el segundo intento). `author_name` nunca expone el email crudo, usa el nombre si lo hay o "Cliente verificado". Moderación: `DELETE /admin/reviews/{id}`.
+- **Lista de deseos**: `GET/POST/DELETE /wishlist/{product_id}` (autenticado) — agregar dos veces el mismo producto es idempotente, no error.
+- **Galería de imágenes**: `ProductVariant.image_urls` (lista, además del `image_url` principal que ya existía) editable vía `PATCH /admin/products/{id}/variants/{id}` o al crear un producto manual — hoy los conectores automáticos (AliExpress/Amazon/RapidAPI) solo populan una imagen por variante; la galería completa es de carga manual desde el admin por ahora.
 
 ## Cancelación de pedidos y reintento de fulfillment
 
@@ -147,6 +158,8 @@ Las carpetas `frontend/public/_redirects` y `admin/public/_redirects` proxean `/
 
 - Cargar credenciales reales de cada proveedor (AliExpress/Amazon/RapidAPI/Stripe) para probar todo end-to-end — hoy los conectores están verificados por estructura/firma y tests con respuestas simuladas, no contra las APIs reales en vivo.
 - Mover el despacho de fulfillment (dentro del webhook de Stripe) a una tarea de Celery si los pedidos empiezan a traer muchos items — hoy corre síncrono dentro de la respuesta al webhook, aceptable para el volumen inicial pero no indefinidamente.
-- Interfaz en frontend/admin para todo lo agregado en esta pasada (cupón en el checkout, sincronizar carrito con el servidor, activar 2FA, gestionar cupones, ver el dashboard de ventas y el log de auditoría) — el backend ya está completo y probado, falta la UI.
+- Interfaz en frontend/admin para lo agregado en esta última pasada (checkout de invitado, reseñas, lista de deseos, galería de imágenes) — el backend ya está completo y probado, falta la UI.
+- Cancelación de pedido para invitados (hoy solo pueden consultar el estado, no cancelar sin cuenta).
 - Acciones en lote en el panel admin (cambiar precio o forzar sincronización de varios productos a la vez) — hoy es uno por uno o vía `pricing_rules` por categoría.
 - Tests automatizados de frontend/admin (Vitest/Playwright) — hoy el CI de esas dos carpetas solo verifica que compilen.
+- Extracción de múltiples imágenes por variante directamente desde los conectores (hoy solo se puede cargar la galería a mano desde el admin).

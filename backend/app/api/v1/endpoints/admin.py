@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -19,6 +20,7 @@ from app.models.coupon import Coupon
 from app.models.order import Order, OrderStatus
 from app.models.pricing_rule import PricingRule
 from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
+from app.models.review import Review
 from app.models.user import User
 from app.schemas.admin import (
     AdminOrderUpdateIn,
@@ -47,8 +49,10 @@ from app.services.analytics import get_sales_summary
 from app.services.audit import log_admin_action
 from app.services.catalog import slugify, upsert_product
 from app.services.credentials import get_provider_credentials, set_provider_credentials
+from app.services.email import send_shipping_notification_email
 from app.services.fulfillment import dispatch_order_item
 
+logger = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(get_current_admin)])
 
 
@@ -172,16 +176,33 @@ async def update_order(
     order = await db.get(Order, order_id)
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+
+    was_shipped = order.status == OrderStatus.shipped
+    had_tracking = bool(order.tracking_number)
+
     if payload.status is not None:
         order.status = payload.status
     if payload.tracking_number is not None:
         order.tracking_number = payload.tracking_number
+
     log_admin_action(
         db, admin.id, "order.update", "order", order_id,
         {"status": payload.status.value if payload.status else None, "tracking_number": payload.tracking_number},
     )
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
+
+    # Notify once: either the status just flipped to `shipped`, or a tracking
+    # number was just added/changed on an order that's already `shipped`
+    # (covers an admin filling in tracking a bit after marking it shipped).
+    newly_shipped = order.status == OrderStatus.shipped and not was_shipped
+    tracking_added_while_shipped = order.status == OrderStatus.shipped and not had_tracking and order.tracking_number
+    if newly_shipped or tracking_added_while_shipped:
+        try:
+            await send_shipping_notification_email(db, order)
+        except Exception:
+            logger.exception("Failed to send shipping notification for order %s", order_id)
+
     return order
 
 
@@ -356,6 +377,7 @@ async def create_manual_product(payload: ProductCreateIn, db: AsyncSession = Dep
                 sale_price=v.sale_price,
                 stock=v.stock,
                 image_url=v.image_url,
+                image_urls=v.image_urls,
             )
         )
 
@@ -508,3 +530,16 @@ async def list_audit_logs(
 @router.get("/dashboard/summary", response_model=DashboardSummaryOut)
 async def dashboard_summary(days: int = 30, db: AsyncSession = Depends(get_db)) -> DashboardSummaryOut:
     return await get_sales_summary(db, days=days)
+
+
+@router.delete("/reviews/{review_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_review(
+    review_id: uuid.UUID, db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> None:
+    """Moderation - removes a review outright (e.g. spam, abuse). No soft-delete/
+    edit history here, matching the scope of everything else in this admin API."""
+    review = await db.get(Review, review_id)
+    if review:
+        await db.delete(review)
+        log_admin_action(db, admin.id, "review.delete", "review", review_id, {"product_id": str(review.product_id)})
+        await db.commit()
