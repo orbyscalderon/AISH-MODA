@@ -173,3 +173,96 @@ def normalize_rapidapi_fashion(raw: dict[str, Any], source: ProductSource) -> No
         category_path=raw.get("categories", []),
         variants=variants,
     )
+
+
+def _otapi_internal_price(price_block: dict[str, Any]) -> tuple[Decimal, str]:
+    internal = price_block.get("ConvertedPriceList", {}).get("Internal", {})
+    return Decimal(str(internal.get("Price", 0))), internal.get("Code", "USD")
+
+
+def normalize_otapi_shein_search_item(raw: dict[str, Any]) -> NormalizedProduct:
+    """BatchSearchItemsFrame (Otapi Shein, RapidAPI) list item -> NormalizedProduct.
+
+    Verified against a real live search response. Search results carry a single
+    aggregate MasterQuantity (no per-SKU breakdown) - one default variant here is
+    enough for the admin importer's result list; get_product_detail's
+    ConfiguredItems is what supplies real per-SKU size/color/stock on import.
+    """
+    price, currency = _otapi_internal_price(raw.get("Price", {}))
+    return NormalizedProduct(
+        external_id=str(raw.get("Id", "")),
+        source=ProductSource.shein,
+        title=raw.get("Title", ""),
+        brand=raw.get("BrandName"),
+        variants=[
+            NormalizedVariant(
+                sku=str(raw.get("Id", "")),
+                cost_price=price,
+                currency=currency,
+                stock=int(raw.get("MasterQuantity", 0)),
+                image_url=raw.get("MainPictureUrl"),
+            )
+        ],
+    )
+
+
+def normalize_otapi_shein_detail(raw: dict[str, Any]) -> NormalizedProduct:
+    """BatchGetItemFullInfo (Otapi Shein, RapidAPI) response -> NormalizedProduct.
+
+    Verified against a real live detail response. Each ConfiguredItems entry is a
+    SKU; its Configurators are opaque {Pid, Vid} pairs resolved via the sibling
+    Attributes list (each Attributes entry with IsConfigurator=true maps a
+    (Pid, Vid) pair to a human PropertyName/Value, e.g. "Size" -> "M").
+    """
+    default_image = raw.get("MainPictureUrl")
+
+    attr_lookup: dict[tuple[str | None, str | None], tuple[str, str]] = {}
+    for attr in raw.get("Attributes", []):
+        if attr.get("IsConfigurator"):
+            attr_lookup[(attr.get("Pid"), attr.get("Vid"))] = (
+                attr.get("PropertyName", ""),
+                attr.get("Value", ""),
+            )
+
+    variants = []
+    for sku in raw.get("ConfiguredItems", []):
+        size = color = None
+        for cfg in sku.get("Configurators", []):
+            prop_name, value = attr_lookup.get((cfg.get("Pid"), cfg.get("Vid")), ("", ""))
+            prop_name_lower = prop_name.lower()
+            if "color" in prop_name_lower:
+                color = value
+            elif "size" in prop_name_lower:
+                size = value
+        price, currency = _otapi_internal_price(sku.get("Price", {}))
+        variants.append(
+            NormalizedVariant(
+                sku=str(sku.get("Id", "")),
+                size=size,
+                color=color,
+                cost_price=price,
+                currency=currency,
+                stock=int(sku.get("Quantity", 0)),
+                image_url=default_image,
+            )
+        )
+
+    if not variants:
+        price, currency = _otapi_internal_price(raw.get("Price", {}))
+        variants = [
+            NormalizedVariant(
+                sku=str(raw.get("Id", "")),
+                cost_price=price,
+                currency=currency,
+                stock=int(raw.get("MasterQuantity", 0)),
+                image_url=default_image,
+            )
+        ]
+
+    return NormalizedProduct(
+        external_id=str(raw.get("Id", "")),
+        source=ProductSource.shein,
+        title=raw.get("Title", ""),
+        brand=raw.get("BrandName"),
+        variants=variants,
+    )
