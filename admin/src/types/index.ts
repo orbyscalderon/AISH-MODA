@@ -124,18 +124,21 @@ export interface OrderItem {
   id: string;
   variant_id: string;
   quantity: number;
-  unit_price: number;
+  /** Decimal, serialized as a string by the backend to preserve precision. */
+  unit_price: string;
   /** True once this item's supplier fulfillment call has succeeded — retry only touches false items. */
   fulfillment_dispatched: boolean;
 }
 
 export interface Order {
   id: string;
-  user_id: string;
+  user_id: string | null;
+  guest_email: string | null;
   status: OrderStatus;
   payment_method: string | null;
   tracking_number: string | null;
-  total_amount: number;
+  /** Decimal, serialized as a string by the backend to preserve precision. */
+  total_amount: string;
   created_at: string;
   items: OrderItem[];
 }

@@ -27,10 +27,14 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
   return {
     id: 'order-abcdef123456',
     user_id: 'user-1',
+    guest_email: null,
     status: 'paid',
     payment_method: 'card',
     tracking_number: null,
-    total_amount: 59.99,
+    // Decimal, serialized as a string by the backend - kept as a string here
+    // too so this fixture matches the real wire format rather than the
+    // shape a naive TS type would suggest.
+    total_amount: '59.99',
     created_at: '2024-05-01T10:00:00Z',
     items: [],
     ...overrides,
@@ -120,5 +124,37 @@ describe('OrdersPage', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Order #order-33')).toBeInTheDocument();
+  });
+
+  it('formats decimal money fields (sent as strings by the backend) without throwing', async () => {
+    // Regression test: total_amount/unit_price arrive as JSON strings (Decimal
+    // serialization), not numbers - formatMoney previously assumed a number and
+    // called .toFixed directly, which throws on a string and crashed this page
+    // for any order with items.
+    fetchOrdersMock.mockResolvedValueOnce([
+      makeOrder({
+        id: 'order-444444444444',
+        total_amount: '38.00',
+        items: [
+          {
+            id: 'item-1',
+            variant_id: 'variant-abcdef12',
+            quantity: 2,
+            unit_price: '19.50',
+            fulfillment_dispatched: false,
+          },
+        ],
+      }),
+    ]);
+    const user = userEvent.setup();
+    renderOrdersPage();
+
+    await waitFor(() => expect(screen.getByText('#order-44')).toBeInTheDocument());
+    expect(screen.getByText('$38.00')).toBeInTheDocument();
+
+    await user.click(screen.getByText('#order-44'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('$19.50')).toBeInTheDocument();
+    expect(within(dialog).getByText('$39.00')).toBeInTheDocument(); // 19.50 * 2 subtotal
   });
 });

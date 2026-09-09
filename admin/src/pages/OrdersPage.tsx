@@ -26,8 +26,12 @@ const statusTone: Record<OrderStatus, 'neutral' | 'success' | 'error' | 'warning
   cancelled: 'error',
 };
 
-function formatMoney(n: number): string {
-  return `$${n.toFixed(2)}`;
+/** total_amount/unit_price are Decimal, serialized as strings by the backend
+ * to preserve precision - accept both so a raw field and an already-computed
+ * number (e.g. unit_price * quantity) format the same way. */
+function formatMoney(value: string | number): string {
+  const n = typeof value === 'string' ? Number(value) : value;
+  return `$${Number.isFinite(n) ? n.toFixed(2) : '0.00'}`;
 }
 
 function formatDate(iso: string): string {
@@ -245,8 +249,10 @@ export function OrdersPage() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <p className="text-xs text-surface-400">Customer (user id)</p>
-                <p className="font-mono text-xs text-surface-700">{selected.user_id}</p>
+                <p className="text-xs text-surface-400">{selected.user_id ? 'Customer (user id)' : 'Customer (guest)'}</p>
+                <p className="font-mono text-xs text-surface-700">
+                  {selected.user_id || selected.guest_email || '—'}
+                </p>
               </div>
               <div>
                 <p className="text-xs text-surface-400">Placed</p>
@@ -306,7 +312,7 @@ export function OrdersPage() {
                       <td className="py-1.5 text-right text-surface-600">{item.quantity}</td>
                       <td className="py-1.5 text-right text-surface-600">{formatMoney(item.unit_price)}</td>
                       <td className="py-1.5 text-right font-medium text-surface-800">
-                        {formatMoney(item.unit_price * item.quantity)}
+                        {formatMoney(Number(item.unit_price) * item.quantity)}
                       </td>
                       <td className="py-1.5 text-right">
                         <Badge tone={item.fulfillment_dispatched ? 'success' : 'warning'}>
