@@ -298,6 +298,19 @@ export interface DashboardSummary {
   revenue_by_category: RevenueByCategory[];
 }
 
+/** POST /admin/products/import-csv response — partial success is expected: valid
+ * rows are created/updated even when other rows in the same file error out. */
+export interface CsvImportRowError {
+  row: number;
+  message: string;
+}
+
+export interface CsvImportResult {
+  created: number;
+  updated: number;
+  errors: CsvImportRowError[];
+}
+
 /** GET /admin/audit-logs row — `details` is free-form JSON that varies per action. */
 export interface AuditLog {
   id: string;

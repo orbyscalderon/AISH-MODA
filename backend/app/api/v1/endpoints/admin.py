@@ -1,8 +1,12 @@
 import asyncio
+import csv
+import io
 import logging
 import uuid
+from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -33,6 +37,8 @@ from app.schemas.admin import (
     CouponIn,
     CouponOut,
     CouponUpdateIn,
+    CsvImportResultOut,
+    CsvImportRowError,
     DashboardSummaryOut,
     ImportProductIn,
     PricingRuleIn,
@@ -386,6 +392,327 @@ async def create_manual_product(payload: ProductCreateIn, db: AsyncSession = Dep
     await db.commit()
     await db.refresh(product, attribute_names=["variants"])
     return product
+
+
+CSV_COLUMNS = [
+    "product_id",
+    "external_id",
+    "source",
+    "title",
+    "description",
+    "brand",
+    "category_id",
+    "status",
+    "variant_id",
+    "sku",
+    "size",
+    "color",
+    "shade",
+    "cost_price",
+    "sale_price",
+    "stock",
+    "image_url",
+    "image_urls",
+]
+
+_EMPTY_VARIANT_CSV_COLUMNS = {
+    "variant_id": "", "sku": "", "size": "", "color": "", "shade": "",
+    "cost_price": "", "sale_price": "", "stock": "", "image_url": "", "image_urls": "",
+}
+
+
+def _product_csv_columns(product: Product) -> dict[str, str]:
+    return {
+        "product_id": str(product.id),
+        "external_id": product.external_id,
+        "source": product.source.value,
+        "title": product.title,
+        "description": product.description or "",
+        "brand": product.brand or "",
+        "category_id": str(product.category_id) if product.category_id else "",
+        "status": product.status.value,
+    }
+
+
+def _variant_csv_columns(variant: ProductVariant) -> dict[str, str]:
+    return {
+        "variant_id": str(variant.id),
+        "sku": variant.sku,
+        "size": variant.size or "",
+        "color": variant.color or "",
+        "shade": variant.shade or "",
+        "cost_price": str(variant.cost_price),
+        "sale_price": str(variant.sale_price),
+        "stock": str(variant.stock),
+        "image_url": variant.image_url or "",
+        "image_urls": "|".join(variant.image_urls) if variant.image_urls else "",
+    }
+
+
+@router.get("/products/export")
+async def export_products_csv(db: AsyncSession = Depends(get_db)) -> Response:
+    """One row per variant - a multi-variant product spans multiple rows sharing
+    the same product-level columns. Re-importing this file unmodified via
+    POST /products/import-csv is a no-op (every row already matches an existing
+    product_id/variant_id); edit cells and re-import to bulk-update, or clear
+    the id columns on a row to create a new product/variant instead."""
+    stmt = select(Product).options(selectinload(Product.variants)).order_by(Product.title)
+    products = (await db.scalars(stmt)).all()
+
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=CSV_COLUMNS)
+    writer.writeheader()
+    for product in products:
+        base = _product_csv_columns(product)
+        if not product.variants:
+            # Still emit a row so a variant-less product isn't silently dropped.
+            writer.writerow({**base, **_EMPTY_VARIANT_CSV_COLUMNS})
+        for variant in product.variants:
+            writer.writerow({**base, **_variant_csv_columns(variant)})
+
+    filename = f"products_export_{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}.csv"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+class _CsvRowError(Exception):
+    """A validation problem specific to one CSV row. The caller rolls back just
+    that row's SAVEPOINT and records the message, leaving every other row untouched."""
+
+
+def _clean(value: str | None) -> str:
+    return (value or "").strip()
+
+
+def _split_image_urls(value: str) -> list[str] | None:
+    urls = [v.strip() for v in value.split("|") if v.strip()]
+    return urls or None
+
+
+def _parse_uuid_field(value: str, field: str) -> uuid.UUID:
+    try:
+        return uuid.UUID(value)
+    except ValueError as exc:
+        raise _CsvRowError(f"Invalid {field}: '{value}'") from exc
+
+
+def _parse_price_field(value: str, field: str) -> Decimal:
+    try:
+        parsed = Decimal(value)
+    except InvalidOperation as exc:
+        raise _CsvRowError(f"Invalid {field}: '{value}'") from exc
+    if parsed < 0:
+        raise _CsvRowError(f"{field} must not be negative")
+    return parsed
+
+
+def _parse_stock_field(value: str) -> int:
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise _CsvRowError(f"Invalid stock: '{value}'") from exc
+    if parsed < 0:
+        raise _CsvRowError("stock must not be negative")
+    return parsed
+
+
+async def _import_csv_row(db: AsyncSession, row: dict[str, str]) -> bool:
+    """Applies one CSV row (same column schema as the export). Returns True if a
+    new ProductVariant was created, False if an existing one was updated in place.
+    A blank cell always means "leave this field unchanged" (never "clear it"),
+    so a plain export-then-reimport round trip is a no-op."""
+    product_id_raw = _clean(row.get("product_id"))
+    variant_id_raw = _clean(row.get("variant_id"))
+
+    product: Product | None = None
+    variant: ProductVariant | None = None
+
+    if variant_id_raw:
+        variant = await db.get(ProductVariant, _parse_uuid_field(variant_id_raw, "variant_id"))
+        if not variant:
+            raise _CsvRowError(f"Variant {variant_id_raw} not found")
+        product = await db.get(Product, variant.product_id)
+        if product_id_raw and str(product.id) != product_id_raw:
+            raise _CsvRowError("product_id does not match the product that owns this variant_id")
+    elif product_id_raw:
+        product = await db.get(Product, _parse_uuid_field(product_id_raw, "product_id"))
+        if not product:
+            raise _CsvRowError(f"Product {product_id_raw} not found")
+
+    category_id_raw = _clean(row.get("category_id"))
+    category: Category | None = None
+    if category_id_raw:
+        category = await db.get(Category, _parse_uuid_field(category_id_raw, "category_id"))
+        if not category:
+            raise _CsvRowError(f"Category {category_id_raw} not found")
+
+    status_raw = _clean(row.get("status"))
+    status_value: ProductStatus | None = None
+    if status_raw:
+        try:
+            status_value = ProductStatus(status_raw)
+        except ValueError as exc:
+            raise _CsvRowError(f"Invalid status: '{status_raw}'") from exc
+
+    title = _clean(row.get("title"))
+    description = _clean(row.get("description"))
+    brand = _clean(row.get("brand"))
+
+    if product is not None:
+        # Same fields PATCH /products/{id} allows editing - blank cell = no change.
+        if title:
+            product.title = title
+        if description:
+            product.description = description
+        if brand:
+            product.brand = brand
+        if category is not None:
+            product.category_id = category.id
+        if status_value is not None:
+            product.status = status_value
+
+    if variant is not None:
+        # Same fields PATCH /products/{id}/variants/{id} allows editing - sku and
+        # cost_price aren't editable there either, so they're ignored here too.
+        size = _clean(row.get("size"))
+        color = _clean(row.get("color"))
+        shade = _clean(row.get("shade"))
+        sale_price_raw = _clean(row.get("sale_price"))
+        stock_raw = _clean(row.get("stock"))
+        image_url = _clean(row.get("image_url"))
+        image_urls_raw = _clean(row.get("image_urls"))
+
+        if size:
+            variant.size = size
+        if color:
+            variant.color = color
+        if shade:
+            variant.shade = shade
+        if sale_price_raw:
+            variant.sale_price = _parse_price_field(sale_price_raw, "sale_price")
+        if stock_raw:
+            variant.stock = _parse_stock_field(stock_raw)
+        if image_url:
+            variant.image_url = image_url
+        if image_urls_raw:
+            variant.image_urls = _split_image_urls(image_urls_raw)
+
+        await db.flush()
+        return False
+
+    # No variant_id: create a new variant, either under the existing product
+    # resolved above (product_id given, no variant_id) or under a brand-new
+    # manual product (neither id given).
+    sku = _clean(row.get("sku"))
+    if not sku:
+        raise _CsvRowError("sku is required to create a new variant")
+
+    existing_sku = await db.scalar(select(ProductVariant).where(ProductVariant.sku == sku))
+    if existing_sku:
+        raise _CsvRowError(f"SKU '{sku}' is already in use")
+
+    cost_price_raw = _clean(row.get("cost_price"))
+    sale_price_raw = _clean(row.get("sale_price"))
+    if not cost_price_raw or not sale_price_raw:
+        raise _CsvRowError("cost_price and sale_price are required to create a new variant")
+    cost_price = _parse_price_field(cost_price_raw, "cost_price")
+    sale_price = _parse_price_field(sale_price_raw, "sale_price")
+    stock_raw = _clean(row.get("stock"))
+    stock = _parse_stock_field(stock_raw) if stock_raw else 0
+
+    if product is None:
+        # Brand-new manual product (source is always "manual" here, matching
+        # POST /products - the source/external_id columns are export-only context).
+        if not title:
+            raise _CsvRowError("title is required to create a new product")
+        product = Product(
+            external_id=f"manual-{uuid.uuid4().hex[:12]}",
+            source=ProductSource.manual,
+            title=title,
+            description=description or None,
+            brand=brand or None,
+            category_id=category.id if category else None,
+            status=status_value or ProductStatus.active,
+        )
+        db.add(product)
+        await db.flush()
+
+    db.add(
+        ProductVariant(
+            product_id=product.id,
+            sku=sku,
+            size=_clean(row.get("size")) or None,
+            color=_clean(row.get("color")) or None,
+            shade=_clean(row.get("shade")) or None,
+            cost_price=cost_price,
+            sale_price=sale_price,
+            stock=stock,
+            image_url=_clean(row.get("image_url")) or None,
+            image_urls=_split_image_urls(_clean(row.get("image_urls"))),
+        )
+    )
+    await db.flush()
+    return True
+
+
+@router.post("/products/import-csv", response_model=CsvImportResultOut)
+async def import_products_csv(
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> CsvImportResultOut:
+    """Bulk create/update via the same column schema as GET /products/export.
+    Each row runs inside its own SAVEPOINT, so a single malformed row can't
+    corrupt state or block any other row - valid rows still commit even when
+    some rows in the same file error out, and a row with a validation problem
+    contributes nothing to the database."""
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=f"File is not valid UTF-8 text: {exc}"
+        ) from exc
+
+    reader = csv.DictReader(io.StringIO(text))
+    created = 0
+    updated = 0
+    errors: list[CsvImportRowError] = []
+
+    for row_number, row in enumerate(reader, start=1):
+        try:
+            async with db.begin_nested():
+                was_created = await _import_csv_row(db, row)
+        except _CsvRowError as exc:
+            errors.append(CsvImportRowError(row=row_number, message=str(exc)))
+        except IntegrityError:
+            errors.append(
+                CsvImportRowError(row=row_number, message="Database constraint violation (likely a duplicate SKU)")
+            )
+        else:
+            if was_created:
+                created += 1
+            else:
+                updated += 1
+
+    db.add(
+        ApiSyncLog(
+            provider="manual_csv",
+            action="import",
+            status="error" if errors else "success",
+            message=f"{created} created, {updated} updated, {len(errors)} error(s)",
+        )
+    )
+    log_admin_action(
+        db, admin.id, "product.import_csv", "product", None,
+        {"created": str(created), "updated": str(updated), "errors": str(len(errors))},
+    )
+    await db.commit()
+
+    return CsvImportResultOut(created=created, updated=updated, errors=errors)
 
 
 @router.post("/orders/{order_id}/retry-fulfillment", response_model=OrderOut)
