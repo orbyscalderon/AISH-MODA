@@ -118,3 +118,56 @@ export async function apiRequest<T>(
 
   return (await res.json()) as T;
 }
+
+/** Downloads a binary/file response (e.g. a CSV export) with the same auth header
+ * apiRequest sends — a plain `<a href>` can't attach an Authorization header, so
+ * callers that need one must go through fetch() directly, as this does. */
+export async function apiDownload(
+  path: string,
+): Promise<{ blob: Blob; filename: string | null }> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(buildUrl(path), { headers });
+
+  if (res.status === 401) {
+    clearToken();
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+    throw new ApiRequestError(401, 'Session expired. Please sign in again.');
+  }
+  if (!res.ok) {
+    const message = await extractErrorMessage(res);
+    throw new ApiRequestError(res.status, message);
+  }
+
+  const disposition = res.headers.get('Content-Disposition') || '';
+  const match = /filename="?([^";]+)"?/.exec(disposition);
+  const blob = await res.blob();
+  return { blob, filename: match ? match[1] : null };
+}
+
+/** Uploads a file as multipart/form-data under the `file` field (e.g. a CSV
+ * import) — apiRequest always sends JSON, so this goes through fetch() directly. */
+export async function apiUploadFile<T>(path: string, file: File): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  const formData = new FormData();
+  formData.append('file', file);
+
+  const res = await fetch(buildUrl(path), { method: 'POST', headers, body: formData });
+
+  if (res.status === 401) {
+    clearToken();
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+    throw new ApiRequestError(401, 'Session expired. Please sign in again.');
+  }
+  if (!res.ok) {
+    const message = await extractErrorMessage(res);
+    throw new ApiRequestError(res.status, message);
+  }
+
+  return (await res.json()) as T;
+}

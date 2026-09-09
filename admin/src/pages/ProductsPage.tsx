@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchProducts } from '@/api/products';
 import { fetchCategories, flattenCategories } from '@/api/categories';
-import { createManualProduct } from '@/api/admin';
+import { createManualProduct, exportProductsCsv, importProductsCsv } from '@/api/admin';
+import { ApiRequestError } from '@/api/client';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/Modal';
 import {
@@ -18,6 +19,7 @@ import {
   Textarea,
 } from '@/components/ui';
 import type {
+  CsvImportRowError,
   FlatCategory,
   ManualVariantCreatePayload,
   ProductOut,
@@ -84,6 +86,11 @@ export function ProductsPage() {
   const [brand, setBrand] = useState('');
   const [page, setPage] = useState(1);
 
+  const [exportingCsv, setExportingCsv] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
+  const [csvImportErrors, setCsvImportErrors] = useState<CsvImportRowError[] | null>(null);
+  const csvFileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [manualOpen, setManualOpen] = useState(false);
   const [manualTitle, setManualTitle] = useState('');
   const [manualDescription, setManualDescription] = useState('');
@@ -140,6 +147,56 @@ export function ProductsPage() {
 
   const openProduct = (product: ProductOut) => {
     navigate(`/products/${product.id}`);
+  };
+
+  const handleExportCsv = async () => {
+    setExportingCsv(true);
+    try {
+      const { blob, filename } = await exportProductsCsv();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename || 'products_export.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      push('Catalog exported.', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Failed to export products', 'error');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const handleImportCsvClick = () => {
+    csvFileInputRef.current?.click();
+  };
+
+  const handleImportCsvFileChosen = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
+
+    setImportingCsv(true);
+    setCsvImportErrors(null);
+    try {
+      const result = await importProductsCsv(file);
+      const summary = `Import finished: ${result.created} created, ${result.updated} updated${
+        result.errors.length ? `, ${result.errors.length} row error${result.errors.length === 1 ? '' : 's'}` : ''
+      }.`;
+      push(summary, result.errors.length > 0 ? 'error' : 'success');
+      setCsvImportErrors(result.errors.length > 0 ? result.errors : null);
+      if (result.created > 0 || result.updated > 0) {
+        load(page);
+      }
+    } catch (err) {
+      const message =
+        err instanceof ApiRequestError ? err.message : 'Failed to import CSV unexpectedly.';
+      push(message, 'error');
+    } finally {
+      setImportingCsv(false);
+    }
   };
 
   const resetManualForm = () => {
@@ -243,11 +300,58 @@ export function ProductsPage() {
         title="Products"
         description="Search the catalog to edit an existing product's details, category, status, or variants."
         actions={
-          <Button size="sm" onClick={openManualModal}>
-            Nuevo producto manual
-          </Button>
+          <>
+            <input
+              ref={csvFileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={handleImportCsvFileChosen}
+            />
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={handleImportCsvClick}
+              disabled={importingCsv}
+            >
+              {importingCsv && <Spinner className="h-3.5 w-3.5" />}
+              Import CSV
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={handleExportCsv}
+              disabled={exportingCsv}
+            >
+              {exportingCsv && <Spinner className="h-3.5 w-3.5" />}
+              Export CSV
+            </Button>
+            <Button size="sm" onClick={openManualModal}>
+              Nuevo producto manual
+            </Button>
+          </>
         }
       />
+
+      {csvImportErrors && (
+        <Panel className="mb-6 border-red-200 p-4">
+          <div className="mb-2 flex items-center justify-between">
+            <p className="text-sm font-medium text-red-700">
+              {csvImportErrors.length} row{csvImportErrors.length === 1 ? '' : 's'} failed to import
+            </p>
+            <Button size="sm" variant="ghost" onClick={() => setCsvImportErrors(null)}>
+              Dismiss
+            </Button>
+          </div>
+          <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-surface-600">
+            {csvImportErrors.map((e, idx) => (
+              <li key={`${e.row}-${idx}`}>
+                <span className="font-medium text-surface-800">Row {e.row}:</span> {e.message}
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
 
       <Panel className="mb-6 p-4">
         <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-3">

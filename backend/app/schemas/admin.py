@@ -148,6 +148,17 @@ class CouponOut(BaseModel):
     is_active: bool
 
 
+class CsvImportRowError(BaseModel):
+    row: int
+    message: str
+
+
+class CsvImportResultOut(BaseModel):
+    created: int
+    updated: int
+    errors: list[CsvImportRowError]
+
+
 class AuditLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

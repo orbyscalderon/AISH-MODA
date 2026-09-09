@@ -1,4 +1,4 @@
-import { apiRequest } from './client';
+import { apiDownload, apiRequest, apiUploadFile } from './client';
 import type {
   ApiLog,
   ApiLogStatus,
@@ -7,6 +7,7 @@ import type {
   CouponCreatePayload,
   CouponUpdatePayload,
   CredentialPayload,
+  CsvImportResult,
   DashboardSummary,
   ManualProductCreatePayload,
   Order,
@@ -142,6 +143,18 @@ export function createManualProduct(
     method: 'POST',
     body: payload,
   });
+}
+
+/** Downloads the full catalog as CSV — one row per variant, with product_id/
+ * variant_id columns so the file can be edited and re-imported to bulk-update. */
+export function exportProductsCsv(): Promise<{ blob: Blob; filename: string | null }> {
+  return apiDownload('/admin/products/export');
+}
+
+/** Bulk create/update from a CSV using the export's column schema. Partial
+ * success is normal: valid rows are applied even when other rows error out. */
+export function importProductsCsv(file: File): Promise<CsvImportResult> {
+  return apiUploadFile<CsvImportResult>('/admin/products/import-csv', file);
 }
 
 /** Queues an immediate product-discovery sync instead of waiting for the scheduled cron. */
