@@ -69,7 +69,7 @@ export function LoginPage() {
               disabled={needsTotp}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@aish.com"
+              placeholder="you@aishmoda.com"
             />
           </div>
           <div>

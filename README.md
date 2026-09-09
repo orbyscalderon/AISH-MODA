@@ -64,7 +64,7 @@ infra/            Despliegue de producción: DEPLOYMENT.md (Railway + Supabase +
    ```
 4. Crear el primer usuario administrador:
    ```bash
-   docker compose exec backend python -m scripts.create_admin admin@aish.com "password-seguro"
+   docker compose exec backend python -m scripts.create_admin admin@aishmoda.com "password-seguro"
    ```
 5. (Opcional) Cargar catálogo de ejemplo para no arrancar con la tienda vacía — no requiere credenciales de ningún proveedor:
    ```bash

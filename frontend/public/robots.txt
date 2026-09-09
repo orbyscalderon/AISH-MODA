@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://www.aish.com/sitemap.xml
+Sitemap: https://www.aishmoda.com/sitemap.xml
