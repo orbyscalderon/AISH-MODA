@@ -48,12 +48,18 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
 
     DEFAULT_MARGIN_PERCENT: float = 30.0
-    # Real shein.com checkout thresholds (confirmed 2026-09 for a US shipping
-    # address): standard shipping is free once the order total reaches this
-    # amount, otherwise it costs SHEIN_STANDARD_SHIPPING_COST. Since Shein
-    # fulfillment is a manual purchase (no order-placement API), this is baked
-    # into the sale price at import time rather than left as an unmodeled cost.
-    SHEIN_FREE_SHIPPING_THRESHOLD: float = 15.0
+    # Real shein.com checkout thresholds (confirmed 2026-09 via Shein's own FAQ
+    # for a US shipping address): standard shipping is free once the order
+    # total reaches this amount, otherwise it costs SHEIN_STANDARD_SHIPPING_COST.
+    # Per that FAQ, $15 free shipping only applies Thursdays, Sundays, and a
+    # customer's first order - every other day (5 of 7) the real threshold is
+    # $29. Since fulfillment day isn't known/controlled at pricing time, this
+    # uses the $29 threshold that applies most of the week, so margin holds up
+    # regardless of which day the manual purchase happens - pricing to the $15
+    # day would silently eat margin the other 5 days. Since Shein fulfillment
+    # is a manual purchase (no order-placement API), this is baked into the
+    # sale price at import time rather than left as an unmodeled cost.
+    SHEIN_FREE_SHIPPING_THRESHOLD: float = 29.0
     SHEIN_STANDARD_SHIPPING_COST: float = 3.99
     DEFAULT_SHIPPING_COST: float = 0.0
     DEFAULT_TAX_PERCENT: float = 0.0
