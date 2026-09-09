@@ -12,6 +12,8 @@ import type {
   Order,
   OrderStatus,
   PricingRule,
+  ProductBatchPayload,
+  ProductBatchResult,
   ProductOut,
   ProductUpdatePayload,
   ProviderCredential,
@@ -200,5 +202,17 @@ export function fetchAuditLogs(filters: {
 export function deleteReview(reviewId: string): Promise<void> {
   return apiRequest<void>(`/admin/reviews/${reviewId}`, {
     method: 'DELETE',
+  });
+}
+
+/**
+ * Applies one action to many products at once. Reports per-id outcomes instead of
+ * failing the whole request — ids that don't exist, or (for delete) are blocked by
+ * order history, come back in the response rather than as an error.
+ */
+export function batchUpdateProducts(payload: ProductBatchPayload): Promise<ProductBatchResult> {
+  return apiRequest<ProductBatchResult>('/admin/products/batch', {
+    method: 'POST',
+    body: payload,
   });
 }
