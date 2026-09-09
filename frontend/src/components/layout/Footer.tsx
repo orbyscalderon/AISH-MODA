@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
+import { AishWordmark } from '../brand/AishLogo'
 
 export function Footer() {
   return (
     <footer className="mt-24 border-t border-ink-100 bg-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
         <div>
-          <h3 className="font-display text-xl text-ink-900">AISH</h3>
+          <AishWordmark className="h-8 w-auto" />
           <p className="mt-3 text-sm leading-relaxed text-ink-500">
             Moda, belleza y accesorios seleccionados a mano para ti. Encuentra tu estilo, sin salir de casa.
           </p>

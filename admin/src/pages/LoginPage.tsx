@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { TWO_FACTOR_REQUIRED_DETAIL } from '@/api/auth';
 import { useAuth } from '@/context/AuthContext';
 import { Button, Input, Spinner } from '@/components/ui';
+import { AishBadge } from '@/components/AishLogo';
 
 export function LoginPage() {
   const { login, status } = useAuth();
@@ -46,10 +47,7 @@ export function LoginPage() {
     <div className="flex min-h-screen items-center justify-center bg-surface-50 px-4">
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-accent-500 text-lg font-bold text-white">
-            A
-          </div>
-          <h1 className="text-lg font-semibold text-surface-900">AISH</h1>
+          <AishBadge className="mx-auto mb-3 h-20 w-20 rounded-2xl shadow-sm" />
           <p className="text-sm text-surface-500">Admin backoffice sign in</p>
         </div>
 

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useCart } from '../../context/CartContext'
+import { AishWordmark } from '../brand/AishLogo'
 
 export function Navbar() {
   const { isAuthenticated, user, logout } = useAuth()
@@ -34,8 +35,8 @@ export function Navbar() {
           </svg>
         </button>
 
-        <Link to="/" className="shrink-0 font-display text-2xl font-semibold tracking-tight text-ink-900">
-          AISH
+        <Link to="/" className="shrink-0">
+          <AishWordmark className="h-9 w-auto" />
         </Link>
 
         <nav className="ml-4 hidden items-center gap-6 text-sm font-medium text-ink-600 lg:flex">

@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '@/context/AuthContext';
+import { AishWordmark } from './AishLogo';
 
 const navItems = [
   { to: '/', label: 'Product Importer', icon: '📥', end: true },
@@ -21,14 +22,9 @@ export function Layout() {
   return (
     <div className="flex min-h-screen bg-surface-50">
       <aside className="flex w-60 shrink-0 flex-col border-r border-surface-200 bg-white">
-        <div className="flex h-14 items-center gap-2 border-b border-surface-200 px-4">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-accent-500 text-sm font-bold text-white">
-            A
-          </div>
-          <div className="leading-tight">
-            <p className="text-sm font-semibold text-surface-900">AISH</p>
-            <p className="text-xxs uppercase tracking-wide text-surface-400">Admin backoffice</p>
-          </div>
+        <div className="flex h-14 flex-col items-start justify-center gap-0.5 border-b border-surface-200 px-4">
+          <AishWordmark className="h-7 w-auto" />
+          <p className="text-xxs uppercase tracking-wide text-surface-400">Admin backoffice</p>
         </div>
 
         <nav className="flex-1 space-y-0.5 px-2 py-3">
