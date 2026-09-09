@@ -148,6 +148,14 @@ Para probarlo en local: modo test de Stripe, `stripe listen --forward-to localho
 
 `GET/PUT /api/v1/cart` (autenticado) guarda una copia del carrito del cliente en el servidor — la fuente de verdad mientras compra sigue siendo el `localStorage` del frontend, pero el backend recibe una copia cada vez que el carrito cambia (`PUT` reemplaza todo el contenido). Sirve para dos cosas: que el carrito siga al cliente entre dispositivos, y para que `app/tasks/abandoned_carts.py` (corre cada hora vía celery beat) le mande un correo a quien dejó algo en el carrito hace más de 2 horas sin comprar — cada "episodio de abandono" solo genera un correo (se resetea si el carrito vuelve a cambiar).
 
+## SEO: sitemap dinámico y datos estructurados
+
+`GET /sitemap.xml` (backend, sin versionar bajo `/api/v1`) genera el sitemap en cada request a partir del catálogo real (todo producto `active`, con su `lastmod`) más las páginas estáticas — no es un archivo fijo, porque el catálogo cambia constantemente por la sincronización con proveedores. `frontend/public/_redirects` lo proxea a la raíz del dominio de la tienda (`/sitemap.xml`), que es donde Google lo espera; **no debe existir** `frontend/public/sitemap.xml` como archivo estático, o Cloudflare Pages lo serviría a él en vez de llegar al proxy. Cada ficha de producto además inyecta datos estructurados `Product` (schema.org) — precio, disponibilidad, y `AggregateRating` cuando el producto ya tiene reseñas — para habilitar estrellas de calificación en los resultados de búsqueda de Google.
+
+## Seguridad: contraseñas
+
+Registro y reset de contraseña exigen mínimo 8 caracteres, al menos una letra y un número (`validate_password_strength` en `app/schemas/auth.py`) — antes no había ningún mínimo. El login no se ve afectado (una cuenta ya creada con una contraseña débil de antes de este cambio sigue pudiendo entrar; el mínimo solo aplica al *fijar* una contraseña nueva).
+
 ## Despliegue en producción
 
 Ver [`infra/DEPLOYMENT.md`](infra/DEPLOYMENT.md) — arquitectura de referencia: **Cloudflare Pages** (frontend + admin, estático) + **Railway** (backend + Redis + Celery) + **Supabase** (solo Postgres) + **Stripe**. También queda documentada una alternativa de VPS propio con Docker Compose + Caddy, ya lista en `docker-compose.yml` + `infra/docker-compose.prod.yml` + `infra/Caddyfile` si se prefiere ese camino.

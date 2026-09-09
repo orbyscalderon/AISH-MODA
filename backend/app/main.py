@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
+from app.api.sitemap import router as sitemap_router
 from app.api.v1.router import api_router
 from app.api.webhooks import router as webhooks_router
 from app.core.config import get_settings
@@ -40,6 +41,8 @@ app.include_router(api_router, prefix=settings.API_V1_PREFIX)
 # Not versioned under /api/v1 on purpose: Stripe's dashboard is configured with a
 # single fixed webhook URL, so it shouldn't move if the API version ever changes.
 app.include_router(webhooks_router, prefix="/webhooks", tags=["webhooks"])
+# Also unversioned - proxied verbatim to /sitemap.xml on the storefront's own domain.
+app.include_router(sitemap_router, tags=["sitemap"])
 
 
 @app.get("/health")

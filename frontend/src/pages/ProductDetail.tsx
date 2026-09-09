@@ -108,6 +108,48 @@ export function ProductDetail() {
     return reviewsData.reviews.some((r) => r.user_id === user.id)
   }, [user, reviewsData])
 
+  // Product structured data (schema.org) for search engines - no head-management
+  // library is installed here, so this injects/updates a single <script> tag
+  // directly rather than pulling in react-helmet for just this one use.
+  useEffect(() => {
+    if (!product || !selectedVariant) return
+
+    const jsonLd: Record<string, unknown> = {
+      '@context': 'https://schema.org/',
+      '@type': 'Product',
+      name: product.title,
+      description: product.description ?? undefined,
+      image: galleryImages.length > 0 ? galleryImages : undefined,
+      brand: product.brand ? { '@type': 'Brand', name: product.brand } : undefined,
+      sku: selectedVariant.sku,
+      offers: {
+        '@type': 'Offer',
+        price: selectedVariant.sale_price,
+        priceCurrency: 'USD',
+        availability:
+          selectedVariant.stock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+        url: window.location.href,
+      },
+    }
+
+    if (reviewsData && reviewsData.review_count > 0 && reviewsData.average_rating !== null) {
+      jsonLd.aggregateRating = {
+        '@type': 'AggregateRating',
+        ratingValue: reviewsData.average_rating,
+        reviewCount: reviewsData.review_count,
+      }
+    }
+
+    const script = document.createElement('script')
+    script.type = 'application/ld+json'
+    script.text = JSON.stringify(jsonLd)
+    document.head.appendChild(script)
+
+    return () => {
+      document.head.removeChild(script)
+    }
+  }, [product, selectedVariant, galleryImages, reviewsData])
+
   async function handleSubmitReview(e: FormEvent) {
     e.preventDefault()
     if (!product || reviewRating < 1) return

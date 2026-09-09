@@ -3,6 +3,14 @@
 # Replace with the real Railway backend URL before deploying.
 /api/*  https://tienda-abelina-backend.up.railway.app/api/:splat  200
 
+# The catalog changes constantly (provider sync, imports), so sitemap.xml is
+# generated fresh on every request by the backend (app/api/sitemap.py) rather
+# than being a static file here - proxied so it still resolves at the site
+# root, where search engines expect it. Must stay ABOVE the SPA fallback below
+# (first match wins), and there must be no public/sitemap.xml file, or that
+# static file would be served instead of ever reaching this rule.
+/sitemap.xml  https://tienda-abelina-backend.up.railway.app/sitemap.xml  200
+
 # SPA fallback: any other path (e.g. a deep link to /products/abc refreshed
 # directly) serves index.html so React Router can take over client-side.
 /*  /index.html  200
