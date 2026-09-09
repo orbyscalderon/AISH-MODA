@@ -21,8 +21,8 @@ def normalize_aliexpress_ds_detail(raw: dict[str, Any]) -> NormalizedProduct:
     base_info = raw.get("ae_item_base_info_dto", {})
     multimedia = raw.get("ae_multimedia_info_dto", {})
     currency = base_info.get("currency_code", "USD")
-    image_urls = (multimedia.get("image_urls") or "").split(";")
-    default_image = image_urls[0] if image_urls and image_urls[0] else None
+    gallery = [u for u in (multimedia.get("image_urls") or "").split(";") if u] or None
+    default_image = gallery[0] if gallery else None
 
     brand = None
     for prop in raw.get("ae_item_properties", {}).get("ae_item_property", []):
@@ -42,6 +42,12 @@ def normalize_aliexpress_ds_detail(raw: dict[str, Any]) -> NormalizedProduct:
                 size = prop.get("sku_property_value")
             if not sku_image and prop.get("sku_image"):
                 sku_image = prop["sku_image"]
+        # Lead the gallery with this SKU's own color/variant photo (if the API gave
+        # one) followed by the rest of the product's shared gallery, deduped -
+        # otherwise every variant just shares the same product-level gallery.
+        variant_gallery = (
+            [sku_image] + [u for u in (gallery or []) if u != sku_image] if sku_image else gallery
+        )
         variants.append(
             NormalizedVariant(
                 sku=str(sku.get("sku_id", "")),
@@ -51,6 +57,7 @@ def normalize_aliexpress_ds_detail(raw: dict[str, Any]) -> NormalizedProduct:
                 currency=sku.get("currency_code", currency),
                 stock=int(sku.get("sku_available_stock", 0)),
                 image_url=sku_image or default_image,
+                image_urls=variant_gallery,
             )
         )
     if not variants:
@@ -61,6 +68,7 @@ def normalize_aliexpress_ds_detail(raw: dict[str, Any]) -> NormalizedProduct:
                 currency=currency,
                 stock=0,
                 image_url=default_image,
+                image_urls=gallery,
             )
         ]
 
@@ -180,6 +188,18 @@ def _otapi_internal_price(price_block: dict[str, Any]) -> tuple[Decimal, str]:
     return Decimal(str(internal.get("Price", 0))), internal.get("Code", "USD")
 
 
+def _otapi_gallery(raw: dict[str, Any]) -> list[str] | None:
+    """Otapi's `Pictures` list carries the full gallery (Url plus Small/Medium/
+    Large variants + IsMain) on both search results and detail responses - use
+    the largest available size per photo, main image first."""
+    pictures = raw.get("Pictures") or []
+    if not pictures:
+        return None
+    ordered = sorted(pictures, key=lambda p: not p.get("IsMain"))
+    urls = [p.get("Large", {}).get("Url") or p.get("Url") for p in ordered]
+    return [u for u in urls if u] or None
+
+
 def normalize_otapi_shein_search_item(raw: dict[str, Any]) -> NormalizedProduct:
     """BatchSearchItemsFrame (Otapi Shein, RapidAPI) list item -> NormalizedProduct.
 
@@ -189,6 +209,7 @@ def normalize_otapi_shein_search_item(raw: dict[str, Any]) -> NormalizedProduct:
     ConfiguredItems is what supplies real per-SKU size/color/stock on import.
     """
     price, currency = _otapi_internal_price(raw.get("Price", {}))
+    gallery = _otapi_gallery(raw)
     return NormalizedProduct(
         external_id=str(raw.get("Id", "")),
         source=ProductSource.shein,
@@ -201,6 +222,7 @@ def normalize_otapi_shein_search_item(raw: dict[str, Any]) -> NormalizedProduct:
                 currency=currency,
                 stock=int(raw.get("MasterQuantity", 0)),
                 image_url=raw.get("MainPictureUrl"),
+                image_urls=gallery,
             )
         ],
     )
@@ -215,6 +237,10 @@ def normalize_otapi_shein_detail(raw: dict[str, Any]) -> NormalizedProduct:
     (Pid, Vid) pair to a human PropertyName/Value, e.g. "Size" -> "M").
     """
     default_image = raw.get("MainPictureUrl")
+    # Shein's detail response only carries one shared gallery for the whole
+    # product - unlike AliExpress, ConfiguredItems (SKUs) don't have their own
+    # per-color photos here, so every variant gets the same gallery.
+    gallery = _otapi_gallery(raw)
 
     attr_lookup: dict[tuple[str | None, str | None], tuple[str, str]] = {}
     for attr in raw.get("Attributes", []):
@@ -244,6 +270,7 @@ def normalize_otapi_shein_detail(raw: dict[str, Any]) -> NormalizedProduct:
                 currency=currency,
                 stock=int(sku.get("Quantity", 0)),
                 image_url=default_image,
+                image_urls=gallery,
             )
         )
 
@@ -256,6 +283,7 @@ def normalize_otapi_shein_detail(raw: dict[str, Any]) -> NormalizedProduct:
                 currency=currency,
                 stock=int(raw.get("MasterQuantity", 0)),
                 image_url=default_image,
+                image_urls=gallery,
             )
         ]
 

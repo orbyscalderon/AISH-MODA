@@ -80,6 +80,7 @@ async def upsert_product(db: AsyncSession, normalized: NormalizedProduct) -> Pro
             variant.sale_price = sale_price
             variant.stock = normalized_variant.stock
             variant.image_url = normalized_variant.image_url
+            variant.image_urls = normalized_variant.image_urls
         else:
             db.add(
                 ProductVariant(
@@ -92,6 +93,7 @@ async def upsert_product(db: AsyncSession, normalized: NormalizedProduct) -> Pro
                     sale_price=sale_price,
                     stock=normalized_variant.stock,
                     image_url=normalized_variant.image_url,
+                    image_urls=normalized_variant.image_urls,
                 )
             )
 

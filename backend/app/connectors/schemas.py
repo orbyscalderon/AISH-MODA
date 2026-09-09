@@ -14,6 +14,9 @@ class NormalizedVariant(BaseModel):
     currency: str = "USD"
     stock: int = 0
     image_url: str | None = None
+    # Full gallery when the source API provides one; image_url is kept as the
+    # single "primary" image for callers that only want one.
+    image_urls: list[str] | None = None
 
 
 class NormalizedProduct(BaseModel):

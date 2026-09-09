@@ -28,6 +28,11 @@ DETAIL_ITEM = {
     "MainPictureUrl": "https://img.ltwebstatic.com/images3_pi/2023/08/10/cd/dress.webp",
     "MasterQuantity": 80,
     "Price": {"ConvertedPriceList": {"Internal": {"Price": 15.0, "Sign": "$", "Code": "USD"}}},
+    "Pictures": [
+        {"Url": "https://img.example.com/1.webp", "Large": {"Url": "https://img.example.com/1_large.webp"}, "IsMain": False},
+        {"Url": "https://img.example.com/2.webp", "Large": {"Url": "https://img.example.com/2_large.webp"}, "IsMain": True},
+        {"Url": "https://img.example.com/3.webp", "IsMain": False},
+    ],
     "Attributes": [
         {"Pid": "87", "Vid": "568", "PropertyName": "Size", "Value": "S", "IsConfigurator": True},
         {"Pid": "87", "Vid": "417", "PropertyName": "Size", "Value": "M", "IsConfigurator": True},
@@ -84,6 +89,15 @@ def test_normalize_detail_resolves_configurator_size_and_color():
     assert medium.color == "Black"
     assert medium.cost_price == Decimal("16.5")
     assert medium.stock == 15
+
+    # Gallery: main photo first (Large.Url preferred), then the rest in order;
+    # every variant shares it since Shein's response has no per-SKU photos.
+    assert small.image_urls == [
+        "https://img.example.com/2_large.webp",
+        "https://img.example.com/1_large.webp",
+        "https://img.example.com/3.webp",
+    ]
+    assert medium.image_urls == small.image_urls
 
 
 def test_normalize_detail_falls_back_to_single_variant_when_no_configured_items():
