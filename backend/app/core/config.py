@@ -23,6 +23,13 @@ class Settings(BaseSettings):
 
     ALIEXPRESS_APP_KEY: str | None = None
     ALIEXPRESS_APP_SECRET: str | None = None
+    # Must match, character-for-character, the "Callback URL" registered for this
+    # app in the AliExpress App Console - AliExpress rejects the OAuth redirect
+    # otherwise. Override via env for local testing (e.g. an ngrok URL).
+    ALIEXPRESS_REDIRECT_URI: str = "https://api.aishmoda.com/api/v1/integrations/aliexpress/callback"
+    # Where the OAuth callback sends the admin's browser after linking (or failing
+    # to link) the AliExpress dropshipper account.
+    ADMIN_URL: str = "http://localhost:5190"
     AMAZON_ACCESS_KEY: str | None = None
     AMAZON_SECRET_KEY: str | None = None
     AMAZON_PARTNER_TAG: str | None = None
@@ -37,7 +44,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USERNAME: str | None = None
     SMTP_PASSWORD: str | None = None
-    SMTP_FROM_EMAIL: str = "no-reply@aish.com"
+    SMTP_FROM_EMAIL: str = "no-reply@aishmoda.com"
     SMTP_USE_TLS: bool = True
 
     DEFAULT_MARGIN_PERCENT: float = 30.0

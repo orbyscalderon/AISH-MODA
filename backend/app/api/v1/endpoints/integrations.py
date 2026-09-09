@@ -1,0 +1,92 @@
+import logging
+import uuid
+
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import RedirectResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_current_admin
+from app.connectors.aliexpress import AliExpressConnector
+from app.core.config import get_settings
+from app.db.session import get_db
+from app.models.user import User
+from app.services.audit import log_admin_action
+from app.services.credentials import get_provider_credentials, set_provider_credentials
+
+logger = logging.getLogger(__name__)
+router = APIRouter()
+settings = get_settings()
+
+
+@router.get("/aliexpress/authorize-url")
+async def get_aliexpress_authorize_url(
+    db: AsyncSession = Depends(get_db), admin: User = Depends(get_current_admin)
+) -> dict[str, str]:
+    """Admin-only: the URL to send the browser to in order to authorize (or
+    re-authorize) an AliExpress dropshipper account. AliExpress redirects back to
+    ALIEXPRESS_REDIRECT_URI with a `code`, handled by the public callback below.
+    The admin's own id rides along as `state` so the callback (which runs with no
+    JWT - it's AliExpress's browser redirect, not an authenticated API call) can
+    still attribute the audit log entry to whoever initiated the connection."""
+    credentials = await get_provider_credentials(db, "aliexpress")
+    app_key = (credentials or {}).get("app_key", settings.ALIEXPRESS_APP_KEY)
+    return {
+        "authorize_url": AliExpressConnector.build_authorize_url(
+            app_key, settings.ALIEXPRESS_REDIRECT_URI, state=str(admin.id)
+        )
+    }
+
+
+@router.get("/aliexpress/callback")
+async def aliexpress_oauth_callback(
+    code: str | None = Query(default=None),
+    error: str | None = Query(default=None),
+    state: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> RedirectResponse:
+    """Public - this is where AliExpress's browser redirect lands after the admin
+    authorizes (or denies) access. No admin JWT is available here (it's a plain
+    browser navigation from AliExpress, not an API call from our own frontend), so
+    the result is reported back via a redirect query param instead of a JSON body."""
+    settings_url = f"{settings.ADMIN_URL}/settings"
+
+    if error or not code:
+        logger.warning("AliExpress OAuth callback returned an error: %s", error)
+        return RedirectResponse(f"{settings_url}?aliexpress=error")
+
+    existing = await get_provider_credentials(db, "aliexpress") or {}
+    app_key = existing.get("app_key", settings.ALIEXPRESS_APP_KEY)
+    app_secret = existing.get("app_secret", settings.ALIEXPRESS_APP_SECRET)
+
+    connector = AliExpressConnector({"app_key": app_key, "app_secret": app_secret})
+    try:
+        token_response = await connector.exchange_code_for_token(code)
+    except Exception:
+        logger.exception("AliExpress token exchange failed")
+        return RedirectResponse(f"{settings_url}?aliexpress=error")
+    finally:
+        await connector.aclose()
+
+    if "access_token" not in token_response:
+        logger.error("AliExpress token exchange response missing access_token: %s", token_response)
+        return RedirectResponse(f"{settings_url}?aliexpress=error")
+
+    await set_provider_credentials(
+        db,
+        "aliexpress",
+        {
+            "app_key": app_key or "",
+            "app_secret": app_secret or "",
+            "access_token": token_response["access_token"],
+            "refresh_token": token_response.get("refresh_token", ""),
+            "expire_time": str(token_response.get("expire_time", "")),
+        },
+    )
+    if state:
+        try:
+            log_admin_action(db, uuid.UUID(state), "integrations.aliexpress.connected", "api_credential", "aliexpress")
+        except ValueError:
+            pass
+    await db.commit()
+
+    return RedirectResponse(f"{settings_url}?aliexpress=connected")

@@ -5,40 +5,103 @@ from app.connectors.schemas import NormalizedProduct, NormalizedVariant
 from app.models.product import ProductSource
 
 
-def normalize_aliexpress(raw: dict[str, Any]) -> NormalizedProduct:
-    # The affiliate API returns target_sale_price in target_sale_price_currency
-    # (driven by the ship-to-country param on the search/detail call); app_sale_price
-    # falls back to the seller's native currency (usually USD for this gateway).
-    currency = raw.get("target_sale_price_currency", "USD")
-    skus = raw.get("ae_item_sku_info_dtos", {}).get("ae_item_sku_info_d_t_o") or [
-        {
-            "sku_id": raw["product_id"],
-            "sku_attr": "",
-            "sku_price": raw.get("target_sale_price", raw.get("app_sale_price", 0)),
-            "sku_stock": raw.get("sku_stock", 0),
-            "sku_image": raw.get("product_main_image_url"),
-        }
-    ]
-    variants = [
-        NormalizedVariant(
-            sku=str(sku["sku_id"]),
-            size=_extract_attr(sku.get("sku_attr", ""), "size"),
-            color=_extract_attr(sku.get("sku_attr", ""), "color"),
-            cost_price=Decimal(str(sku.get("sku_price", 0))),
-            currency=currency,
-            stock=int(sku.get("sku_stock", 0)),
-            image_url=sku.get("sku_image") or raw.get("product_main_image_url"),
+def normalize_aliexpress_ds_detail(raw: dict[str, Any]) -> NormalizedProduct:
+    """aliexpress.ds.product.get (Dropshipper API) response -> NormalizedProduct.
+
+    Field paths confirmed against a real authorized response. Two things that
+    aren't where the near-identical-looking Affiliate API DTOs would put them:
+    - Brand lives in ae_item_properties.ae_item_property[] (attr_name="Brand Name"),
+      not a `brand_name` field on ae_item_base_info_dto.
+    - Per-SKU size/color live in each SKU's ae_sku_property_dtos list (name/value
+      pairs, e.g. sku_property_name="Color"), not encoded in a `sku_attr` string -
+      sku_attr there is an opaque "propertyId:valueId" pair, not human-readable.
+    category_path is left empty: the response only carries a numeric category_id,
+    no category name to slot into the catalog's category tree.
+    """
+    base_info = raw.get("ae_item_base_info_dto", {})
+    multimedia = raw.get("ae_multimedia_info_dto", {})
+    currency = base_info.get("currency_code", "USD")
+    image_urls = (multimedia.get("image_urls") or "").split(";")
+    default_image = image_urls[0] if image_urls and image_urls[0] else None
+
+    brand = None
+    for prop in raw.get("ae_item_properties", {}).get("ae_item_property", []):
+        if prop.get("attr_name") == "Brand Name":
+            brand = prop.get("attr_value")
+            break
+
+    skus = raw.get("ae_item_sku_info_dtos", {}).get("ae_item_sku_info_d_t_o") or []
+    variants = []
+    for sku in skus:
+        size = color = sku_image = None
+        for prop in sku.get("ae_sku_property_dtos", {}).get("ae_sku_property_d_t_o", []):
+            prop_name = (prop.get("sku_property_name") or "").lower()
+            if "color" in prop_name:
+                color = prop.get("sku_property_value")
+            elif "size" in prop_name:
+                size = prop.get("sku_property_value")
+            if not sku_image and prop.get("sku_image"):
+                sku_image = prop["sku_image"]
+        variants.append(
+            NormalizedVariant(
+                sku=str(sku.get("sku_id", "")),
+                size=size,
+                color=color,
+                cost_price=Decimal(str(sku.get("offer_sale_price", sku.get("sku_price", 0)))),
+                currency=sku.get("currency_code", currency),
+                stock=int(sku.get("sku_available_stock", 0)),
+                image_url=sku_image or default_image,
+            )
         )
-        for sku in skus
-    ]
+    if not variants:
+        variants = [
+            NormalizedVariant(
+                sku=str(base_info.get("product_id", "")),
+                cost_price=Decimal("0"),
+                currency=currency,
+                stock=0,
+                image_url=default_image,
+            )
+        ]
+
     return NormalizedProduct(
-        external_id=str(raw["product_id"]),
+        external_id=str(base_info.get("product_id", "")),
         source=ProductSource.aliexpress,
-        title=raw.get("product_title", ""),
-        description=raw.get("product_detail_url"),
-        brand=raw.get("brand_name"),
-        category_path=[raw["first_level_category_name"]] if raw.get("first_level_category_name") else [],
+        title=base_info.get("subject", ""),
+        description=base_info.get("detail"),
+        brand=brand,
+        category_path=[],
         variants=variants,
+    )
+
+
+def normalize_aliexpress_ds_search_item(raw: dict[str, Any]) -> NormalizedProduct:
+    """aliexpress.ds.text.search (Dropshipper API) list item -> NormalizedProduct.
+
+    Field names confirmed against a real authorized search response (targetSalePrice
+    is already converted to the `currency` param passed on the request, per
+    targetOriginalPriceCurrency - unlike `salePrice`, which is in the seller's
+    native currency, usually CNY). Search results are lightweight (itemId/title/
+    price/image only, no SKU or stock breakdown, no category names - only opaque
+    cateId ids) - a single default variant here is enough to render results in the
+    admin importer; the real variant list comes from get_product_detail once an
+    item is selected to import.
+    """
+    currency = raw.get("targetOriginalPriceCurrency", "USD")
+    price = raw.get("targetSalePrice", raw.get("salePrice", 0))
+    return NormalizedProduct(
+        external_id=str(raw.get("itemId", "")),
+        source=ProductSource.aliexpress,
+        title=raw.get("title", ""),
+        variants=[
+            NormalizedVariant(
+                sku=str(raw.get("itemId", "")),
+                cost_price=Decimal(str(price)),
+                currency=currency,
+                stock=0,
+                image_url=raw.get("itemMainPic"),
+            )
+        ],
     )
 
 
@@ -110,10 +173,3 @@ def normalize_rapidapi_fashion(raw: dict[str, Any], source: ProductSource) -> No
         category_path=raw.get("categories", []),
         variants=variants,
     )
-
-
-def _extract_attr(sku_attr: str, key: str) -> str | None:
-    for part in sku_attr.split(";"):
-        if key in part.lower() and ":" in part:
-            return part.split(":", 1)[1]
-    return None
