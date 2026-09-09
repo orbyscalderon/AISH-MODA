@@ -1,14 +1,15 @@
 import logging
 import uuid
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, Query, Request
+from fastapi.responses import PlainTextResponse, RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_admin
 from app.connectors.aliexpress import AliExpressConnector
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.models.api_sync_log import ApiSyncLog
 from app.models.user import User
 from app.services.audit import log_admin_action
 from app.services.credentials import get_provider_credentials, set_provider_credentials
@@ -90,3 +91,40 @@ async def aliexpress_oauth_callback(
     await db.commit()
 
     return RedirectResponse(f"{settings_url}?aliexpress=connected")
+
+
+@router.get("/aliexpress/webhook")
+@router.post("/aliexpress/webhook")
+async def aliexpress_webhook(request: Request, db: AsyncSession = Depends(get_db)) -> PlainTextResponse:
+    """Public - the Callback URL for AliExpress's message-push subscriptions
+    (Order/Product/Logistics/System notifications, configured separately from the
+    OAuth callback above under "Webhooks" in the App Console). AliExpress's
+    "Verify" button and every subsequent push both land here.
+
+    The exact push payload shape isn't in reach (the Open Platform docs page is
+    client-rendered, couldn't be scraped) - rather than guess at parsing and
+    silently drop or mis-handle real messages, this logs every request verbatim
+    to api_sync_logs (both to satisfy "Verify", which just needs a 200, and so we
+    can read the real payload shape there on the first live push and wire up
+    proper handling then - the same approach that worked for the ds.* API params).
+    A 200 with a short plain-text body is the safest generic ack across webhook
+    conventions; adjust here once a real payload/expected-response shape is seen.
+    """
+    body_bytes = await request.body()
+    try:
+        body_text = body_bytes.decode("utf-8")
+    except UnicodeDecodeError:
+        body_text = repr(body_bytes)
+
+    db.add(
+        ApiSyncLog(
+            provider="aliexpress",
+            action="webhook",
+            status="received",
+            message=f"{request.method} query={dict(request.query_params)} body={body_text}"[:2000],
+        )
+    )
+    await db.commit()
+    logger.info("AliExpress webhook received: method=%s query=%s body=%s", request.method, dict(request.query_params), body_text)
+
+    return PlainTextResponse("success")
