@@ -15,8 +15,11 @@ import type {
   WishlistResponse,
 } from '../types'
 
-export const API_BASE_URL: string =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api/v1'
+export function resolveApiBaseUrl(override: string | undefined): string {
+  return override || '/api/v1'
+}
+
+export const API_BASE_URL: string = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL as string | undefined)
 
 const TOKEN_KEY = 'aish_token'
 
