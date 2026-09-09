@@ -49,7 +49,7 @@ export function LoginPage() {
           <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-lg bg-accent-500 text-lg font-bold text-white">
             A
           </div>
-          <h1 className="text-lg font-semibold text-surface-900">Tienda Abelina</h1>
+          <h1 className="text-lg font-semibold text-surface-900">AISH</h1>
           <p className="text-sm text-surface-500">Admin backoffice sign in</p>
         </div>
 
@@ -69,7 +69,7 @@ export function LoginPage() {
               disabled={needsTotp}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@tiendaabelina.com"
+              placeholder="you@aish.com"
             />
           </div>
           <div>

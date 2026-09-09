@@ -5,7 +5,7 @@ export function Footer() {
     <footer className="mt-24 border-t border-ink-100 bg-white">
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
         <div>
-          <h3 className="font-display text-xl text-ink-900">Abelina</h3>
+          <h3 className="font-display text-xl text-ink-900">AISH</h3>
           <p className="mt-3 text-sm leading-relaxed text-ink-500">
             Moda, belleza y accesorios seleccionados a mano para ti. Encuentra tu estilo, sin salir de casa.
           </p>
@@ -54,7 +54,7 @@ export function Footer() {
         </div>
       </div>
       <div className="border-t border-ink-100 py-4 text-center text-xs text-ink-400">
-        <p>© {new Date().getFullYear()} Tienda Abelina. Todos los derechos reservados.</p>
+        <p>© {new Date().getFullYear()} AISH, operado por OCA HOLDING GROUP, LLC. Todos los derechos reservados.</p>
         <p className="mt-1 space-x-3">
           <Link to="/terms" className="hover:text-blush-600">Términos</Link>
           <span aria-hidden="true">·</span>

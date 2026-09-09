@@ -27,7 +27,7 @@ export function VerificationBanner() {
   return (
     <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-800">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2">
-        <p>{sentMessage ?? 'Confirma tu correo electrónico para poder comprar en Tienda Abelina.'}</p>
+        <p>{sentMessage ?? 'Confirma tu correo electrónico para poder comprar en AISH.'}</p>
         <div className="flex shrink-0 items-center gap-4">
           {!sentMessage && (
             <button

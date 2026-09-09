@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
-    PROJECT_NAME: str = "Tienda Abelina"
+    PROJECT_NAME: str = "AISH"
     API_V1_PREFIX: str = "/api/v1"
 
     DATABASE_URL: str
@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     SMTP_PORT: int = 587
     SMTP_USERNAME: str | None = None
     SMTP_PASSWORD: str | None = None
-    SMTP_FROM_EMAIL: str = "no-reply@tiendaabelina.com"
+    SMTP_FROM_EMAIL: str = "no-reply@aish.com"
     SMTP_USE_TLS: bool = True
 
     DEFAULT_MARGIN_PERCENT: float = 30.0

@@ -23,7 +23,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   amazon: 'Amazon',
   shein: 'Shein',
   ebay: 'eBay',
-  manual: 'Tienda Abelina',
+  manual: 'AISH',
 }
 
 export const STATUS_LABELS: Record<string, string> = {

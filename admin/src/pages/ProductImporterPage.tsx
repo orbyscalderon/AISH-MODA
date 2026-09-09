@@ -13,7 +13,7 @@ const SOURCES: { value: Source; label: string }[] = [
   { value: 'ebay', label: 'eBay' },
 ];
 
-const RECENT_IMPORTS_KEY = 'abelina_admin_recent_imports';
+const RECENT_IMPORTS_KEY = 'aish_admin_recent_imports';
 const MAX_RECENT = 20;
 
 interface RecentImport {

@@ -54,7 +54,7 @@ async def test_create_manual_product_with_variants(client):
         json={
             "title": "Bufanda tejida a mano",
             "description": "Hecha con lana local",
-            "brand": "Abelina Artesanal",
+            "brand": "AISH Artesanal",
             "variants": [
                 {"sku": "bufanda-1-roja", "color": "Roja", "cost_price": "8.00", "sale_price": "20.00", "stock": 5},
                 {"sku": "bufanda-1-azul", "color": "Azul", "cost_price": "8.00", "sale_price": "20.00", "stock": 3},

@@ -2,9 +2,9 @@ services:
   db:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: abelina
-      POSTGRES_PASSWORD: abelina
-      POSTGRES_DB: tienda_abelina
+      POSTGRES_USER: aish
+      POSTGRES_PASSWORD: aish
+      POSTGRES_DB: aish_db
     volumes:
       - pgdata:/var/lib/postgresql/data
     ports:

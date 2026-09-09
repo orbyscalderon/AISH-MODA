@@ -35,7 +35,7 @@ export function Navbar() {
         </button>
 
         <Link to="/" className="shrink-0 font-display text-2xl font-semibold tracking-tight text-ink-900">
-          Abelina
+          AISH
         </Link>
 
         <nav className="ml-4 hidden items-center gap-6 text-sm font-medium text-ink-600 lg:flex">

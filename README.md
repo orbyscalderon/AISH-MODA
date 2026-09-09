@@ -1,4 +1,4 @@
-# Tienda Abelina
+# AISH
 
 Plataforma de dropshipping multi-proveedor (AliExpress, Amazon, Shein/eBay vía RapidAPI): backend FastAPI, tienda pública y panel de administración, con PostgreSQL, Redis y Celery.
 
@@ -64,7 +64,7 @@ infra/            Despliegue de producción: DEPLOYMENT.md (Railway + Supabase +
    ```
 4. Crear el primer usuario administrador:
    ```bash
-   docker compose exec backend python -m scripts.create_admin admin@tienda.com "password-seguro"
+   docker compose exec backend python -m scripts.create_admin admin@aish.com "password-seguro"
    ```
 5. (Opcional) Cargar catálogo de ejemplo para no arrancar con la tienda vacía — no requiere credenciales de ningún proveedor:
    ```bash

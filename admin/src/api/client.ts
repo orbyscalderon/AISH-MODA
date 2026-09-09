@@ -3,7 +3,7 @@ import type { ApiError } from '@/types';
 export const API_BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api/v1';
 
-const TOKEN_KEY = 'abelina_admin_token';
+const TOKEN_KEY = 'aish_admin_token';
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -18,7 +18,7 @@ export function clearToken(): void {
 }
 
 /** Fired whenever a request comes back 401 (missing/expired token) so the app can force a re-login. */
-export const AUTH_EXPIRED_EVENT = 'abelina-admin-auth-expired';
+export const AUTH_EXPIRED_EVENT = 'aish-admin-auth-expired';
 
 export class ApiRequestError extends Error implements ApiError {
   status: number;

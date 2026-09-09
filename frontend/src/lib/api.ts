@@ -18,7 +18,7 @@ import type {
 export const API_BASE_URL: string =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) || '/api/v1'
 
-const TOKEN_KEY = 'abelina_token'
+const TOKEN_KEY = 'aish_token'
 
 export function getToken(): string | null {
   try {

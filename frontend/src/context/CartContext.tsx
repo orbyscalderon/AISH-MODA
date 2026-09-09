@@ -4,7 +4,7 @@ import { useAuth } from './AuthContext'
 import { fetchServerCart, syncServerCart } from '../lib/api'
 import type { CartItem, Product, ServerCartItem, Variant } from '../types'
 
-const STORAGE_KEY = 'abelina_cart'
+const STORAGE_KEY = 'aish_cart'
 const SYNC_DEBOUNCE_MS = 800
 
 function serverItemToCartItem(item: ServerCartItem): CartItem {

@@ -22,7 +22,7 @@ DEMO_CATALOG = [
         "external_id": "demo-vestido-noche-1",
         "title": "Vestido de noche elegante con lentejuelas",
         "description": "Vestido largo ideal para eventos formales, tela con brillo sutil.",
-        "brand": "AbelinaModa",
+        "brand": "AISH Moda",
         "variants": [
             {"sku": "demo-vnoche-1-s-negro", "size": "S", "color": "Negro", "cost": "18.00", "stock": 12},
             {"sku": "demo-vnoche-1-m-negro", "size": "M", "color": "Negro", "cost": "18.00", "stock": 8},

@@ -10,7 +10,7 @@ import { Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-export const GUEST_CHECKOUT_EMAIL_KEY = 'abelina_guest_checkout_email'
+export const GUEST_CHECKOUT_EMAIL_KEY = 'aish_guest_checkout_email'
 
 const EMPTY_ADDRESS: ShippingAddress = {
   full_name: '',

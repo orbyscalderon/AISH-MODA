@@ -11,7 +11,7 @@ GET_ITEMS_RESPONSE = {
                 "ASIN": "B000PARENT",
                 "ItemInfo": {
                     "Title": {"DisplayValue": "Vestido de noche elegante"},
-                    "ByLineInfo": {"Brand": {"DisplayValue": "AbelinaModa"}},
+                    "ByLineInfo": {"Brand": {"DisplayValue": "AISH Moda"}},
                 },
                 "Offers": {"Listings": [{"Price": {"Amount": 39.99, "Currency": "USD"}}]},
                 "Images": {"Primary": {"Large": {"URL": "https://example.com/parent.jpg"}}},
@@ -56,7 +56,7 @@ async def test_get_product_detail_expands_variation_family(monkeypatch):
     product = await connector.get_product_detail("B000PARENT")
 
     assert product.title == "Vestido de noche elegante"
-    assert product.brand == "AbelinaModa"
+    assert product.brand == "AISH Moda"
     assert len(product.variants) == 2
 
     red_small = next(v for v in product.variants if v.sku == "B000CHILD1")

@@ -26,7 +26,7 @@ export function Layout() {
             A
           </div>
           <div className="leading-tight">
-            <p className="text-sm font-semibold text-surface-900">Tienda Abelina</p>
+            <p className="text-sm font-semibold text-surface-900">AISH</p>
             <p className="text-xxs uppercase tracking-wide text-surface-400">Admin backoffice</p>
           </div>
         </div>

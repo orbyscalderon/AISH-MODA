@@ -45,7 +45,7 @@ export function VerifyEmailPage() {
         <>
           <h1 className="text-center font-display text-3xl text-ink-900">¡Correo confirmado!</h1>
           <p className="mt-2 text-center text-sm text-ink-500">
-            Tu cuenta ha sido verificada. Ya puedes disfrutar de todas las funciones de Tienda Abelina.
+            Tu cuenta ha sido verificada. Ya puedes disfrutar de todas las funciones de AISH.
           </p>
           <div className="mt-8 flex flex-col items-center gap-3 rounded-2xl border border-ink-100 bg-white p-6 shadow-card">
             <Link to="/" className="btn-primary w-full text-center">

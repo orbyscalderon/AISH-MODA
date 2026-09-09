@@ -15,9 +15,9 @@ export function PrivacyPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">1. Responsable del tratamiento</h2>
           <p className="mt-2">
-            Tienda Abelina es responsable del tratamiento de los datos personales que recopilamos a través de este
-            Sitio. Puedes contactarnos por los canales indicados en el Sitio para cualquier consulta sobre esta
-            política.
+            <strong className="font-semibold">OCA HOLDING GROUP, LLC</strong>, operadora de AISH, es responsable
+            del tratamiento de los datos personales que recopilamos a través de este Sitio. Puedes contactarnos por
+            los canales indicados en el Sitio para cualquier consulta sobre esta política.
           </p>
         </section>
 

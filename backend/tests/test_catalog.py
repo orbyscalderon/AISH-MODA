@@ -35,7 +35,7 @@ async def test_upsert_product_creates_categories_and_prices_variants(db_session,
         source=ProductSource.aliexpress,
         title="Vestido de noche elegante",
         description="Vestido largo para eventos",
-        brand="AbelinaModa",
+        brand="AISH Moda",
         category_path=["Moda Femenina", "Vestidos", "Vestidos de Noche"],
         variants=[
             NormalizedVariant(sku="1005001-S-RED", size="S", color="red", cost_price=Decimal("10.00"), stock=5),

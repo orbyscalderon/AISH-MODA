@@ -15,17 +15,17 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">1. Objeto y aceptación</h2>
           <p className="mt-2">
-            Estos Términos y Condiciones regulan el acceso y uso del sitio web de Tienda Abelina (en adelante, "el
-            Sitio") y la compra de productos a través de él. Al crear una cuenta, navegar por el catálogo o realizar
-            un pedido, aceptas quedar vinculado por estos términos. Si no estás de acuerdo, te pedimos que no uses el
-            Sitio.
+            Estos Términos y Condiciones regulan el acceso y uso del sitio web de AISH (en adelante, "el
+            Sitio"), operado por <strong className="font-semibold">OCA HOLDING GROUP, LLC</strong>, y la compra de
+            productos a través de él. Al crear una cuenta, navegar por el catálogo o realizar un pedido, aceptas
+            quedar vinculado por estos términos. Si no estás de acuerdo, te pedimos que no uses el Sitio.
           </p>
         </section>
 
         <section>
           <h2 className="font-display text-lg text-ink-900">2. Naturaleza del servicio (dropshipping)</h2>
           <p className="mt-2">
-            Tienda Abelina opera bajo un modelo de dropshipping: no fabricamos ni almacenamos la mayoría de los
+            AISH opera bajo un modelo de dropshipping: no fabricamos ni almacenamos la mayoría de los
             productos que vendemos. Cuando realizas una compra, tu pedido se envía directamente por proveedores
             externos (incluyendo, entre otros, AliExpress, Amazon, Shein y eBay) desde su origen hasta tu dirección
             de envío. Esto implica que:
@@ -52,7 +52,7 @@ export function TermsPage() {
           <p className="mt-2">
             Los precios se muestran en la moneda indicada en el Sitio e incluyen los impuestos aplicables salvo que
             se indique lo contrario. El pago se procesa de forma segura a través de Stripe, un proveedor de pagos
-            externo; Tienda Abelina no almacena los datos completos de tu tarjeta. Nos reservamos el derecho de
+            externo; AISH no almacena los datos completos de tu tarjeta. Nos reservamos el derecho de
             modificar precios y disponibilidad de productos sin previo aviso, sin afectar a pedidos ya confirmados.
           </p>
         </section>
@@ -80,7 +80,7 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">7. Propiedad intelectual</h2>
           <p className="mt-2">
-            El contenido propio del Sitio (marca, diseño, textos y logotipos de Tienda Abelina) es propiedad de sus
+            El contenido propio del Sitio (marca, diseño, textos y logotipos de AISH) es propiedad de sus
             titulares. Las imágenes y descripciones de productos pertenecen a sus respectivos proveedores o
             fabricantes y se usan con fines exclusivamente informativos.
           </p>
@@ -89,7 +89,7 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">8. Limitación de responsabilidad</h2>
           <p className="mt-2">
-            Tienda Abelina actúa como intermediario entre el comprador y los proveedores externos. En la medida
+            AISH actúa como intermediario entre el comprador y los proveedores externos. En la medida
             permitida por la ley, no garantizamos que el Sitio esté libre de errores ni asumimos responsabilidad por
             retrasos, pérdidas o daños derivados de eventos fuera de nuestro control razonable, incluyendo demoras
             logísticas o aduaneras de terceros.
@@ -99,8 +99,8 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">9. Ley aplicable</h2>
           <p className="mt-2">
-            Estos términos se rigen por la legislación aplicable en la jurisdicción en la que Tienda Abelina esté
-            constituida, sin perjuicio de los derechos imperativos que la ley de tu país de residencia pueda
+            Estos términos se rigen por la legislación aplicable en la jurisdicción en la que OCA HOLDING GROUP, LLC
+            esté constituida, sin perjuicio de los derechos imperativos que la ley de tu país de residencia pueda
             reconocerte como consumidor.
           </p>
         </section>

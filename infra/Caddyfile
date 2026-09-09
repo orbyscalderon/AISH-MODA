@@ -1,7 +1,7 @@
-tienda.example.com {
+aish.example.com {
     reverse_proxy frontend:80
 }
 
-admin.tienda.example.com {
+admin.example.com {
     reverse_proxy admin:80
 }

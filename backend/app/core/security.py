@@ -56,7 +56,7 @@ def generate_totp_secret() -> str:
 
 
 def get_totp_provisioning_uri(secret: str, email: str) -> str:
-    return pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="Tienda Abelina Admin")
+    return pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="AISH Admin")
 
 
 def verify_totp_code(secret: str, code: str) -> bool:
