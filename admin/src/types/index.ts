@@ -85,6 +85,26 @@ export interface VariantUpdatePayload {
   image_urls?: string[] | null;
 }
 
+export type ProductBatchAction = 'activate' | 'deactivate' | 'delete' | 'set_category';
+
+/** POST /admin/products/batch body — `category_id` is required (and only used) for set_category. */
+export interface ProductBatchPayload {
+  product_ids: string[];
+  action: ProductBatchAction;
+  category_id?: string | null;
+}
+
+/**
+ * POST /admin/products/batch response. Per-id outcome rather than a single pass/fail:
+ * `not_found` ids simply didn't match a product, `blocked` ids matched a delete request
+ * but were skipped because they're referenced by order history.
+ */
+export interface ProductBatchResult {
+  updated: string[];
+  not_found: string[];
+  blocked: string[];
+}
+
 export interface PricingRule {
   id: string;
   category_id: string | null;

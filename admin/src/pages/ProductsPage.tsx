@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchProducts } from '@/api/products';
 import { fetchCategories, flattenCategories } from '@/api/categories';
-import { createManualProduct } from '@/api/admin';
+import { batchUpdateProducts, createManualProduct } from '@/api/admin';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/Modal';
 import {
@@ -20,6 +20,7 @@ import {
 import type {
   FlatCategory,
   ManualVariantCreatePayload,
+  ProductBatchAction,
   ProductOut,
   ProductStatus,
 } from '@/types';
@@ -94,6 +95,11 @@ export function ProductsPage() {
   ]);
   const [creatingManual, setCreatingManual] = useState(false);
 
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [bulkCategoryId, setBulkCategoryId] = useState('');
+  const [bulkActionPending, setBulkActionPending] = useState<ProductBatchAction | null>(null);
+  const selectAllRef = useRef<HTMLInputElement>(null);
+
   const categoryNameById = useMemo(() => {
     const map = new Map<string, string>();
     categories.forEach((c) => map.set(c.id, c.name));
@@ -121,6 +127,7 @@ export function ProductsPage() {
       });
       setProducts(data);
       setPage(targetPage);
+      setSelectedIds(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load products');
     } finally {
@@ -140,6 +147,68 @@ export function ProductsPage() {
 
   const openProduct = (product: ProductOut) => {
     navigate(`/products/${product.id}`);
+  };
+
+  const allOnPageSelected = products.length > 0 && products.every((p) => selectedIds.has(p.id));
+
+  useEffect(() => {
+    if (!selectAllRef.current) return;
+    const someSelected = products.some((p) => selectedIds.has(p.id));
+    selectAllRef.current.indeterminate = someSelected && !allOnPageSelected;
+  }, [products, selectedIds, allOnPageSelected]);
+
+  const toggleSelected = (productId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(productId)) next.delete(productId);
+      else next.add(productId);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedIds((prev) => {
+      if (allOnPageSelected) return new Set();
+      const next = new Set(prev);
+      products.forEach((p) => next.add(p.id));
+      return next;
+    });
+  };
+
+  const runBatchAction = async (action: ProductBatchAction, categoryId?: string) => {
+    if (selectedIds.size === 0) return;
+    if (action === 'delete') {
+      const confirmed = window.confirm(
+        `Delete ${selectedIds.size} product${selectedIds.size === 1 ? '' : 's'}? Products with order history will be skipped.`,
+      );
+      if (!confirmed) return;
+    }
+
+    setBulkActionPending(action);
+    try {
+      const result = await batchUpdateProducts({
+        product_ids: Array.from(selectedIds),
+        action,
+        category_id: action === 'set_category' ? categoryId : undefined,
+      });
+
+      const parts = [`${result.updated.length} updated`];
+      if (result.blocked.length > 0) {
+        parts.push(`${result.blocked.length} skipped (has order history)`);
+      }
+      if (result.not_found.length > 0) {
+        parts.push(`${result.not_found.length} not found`);
+      }
+      const summary = parts.join(', ');
+      push(summary, result.blocked.length > 0 || result.not_found.length > 0 ? 'info' : 'success');
+
+      setBulkCategoryId('');
+      await load(page);
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+    } finally {
+      setBulkActionPending(null);
+    }
   };
 
   const resetManualForm = () => {
@@ -300,70 +369,161 @@ export function ProductsPage() {
       ) : products.length === 0 ? (
         <EmptyState title="No products found" hint="Try a different search, category, or brand." />
       ) : (
-        <Panel className="overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-surface-50 text-left text-xs text-surface-500">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Product</th>
-                  <th className="px-4 py-2 font-medium">Brand</th>
-                  <th className="px-4 py-2 font-medium">Category</th>
-                  <th className="px-4 py-2 font-medium">Source</th>
-                  <th className="px-4 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2 font-medium text-right">Variants</th>
-                  <th className="px-4 py-2 font-medium text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-surface-100">
-                {products.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="cursor-pointer hover:bg-surface-50"
-                    onClick={() => openProduct(p)}
+        <>
+          {selectedIds.size > 0 && (
+            <Panel className="mb-3 flex flex-wrap items-center gap-3 p-3">
+              <p className="text-xs font-medium text-surface-700">
+                {selectedIds.size} selected
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={bulkActionPending !== null}
+                  onClick={() => runBatchAction('activate')}
+                >
+                  {bulkActionPending === 'activate' && <Spinner className="h-3.5 w-3.5" />}
+                  Activate
+                </Button>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={bulkActionPending !== null}
+                  onClick={() => runBatchAction('deactivate')}
+                >
+                  {bulkActionPending === 'deactivate' && <Spinner className="h-3.5 w-3.5" />}
+                  Deactivate
+                </Button>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={bulkActionPending !== null}
+                  onClick={() => runBatchAction('delete')}
+                >
+                  {bulkActionPending === 'delete' && <Spinner className="h-3.5 w-3.5" />}
+                  Delete
+                </Button>
+                <div className="flex items-center gap-1.5">
+                  <Select
+                    className="w-48"
+                    value={bulkCategoryId}
+                    onChange={(e) => setBulkCategoryId(e.target.value)}
+                    disabled={bulkActionPending !== null}
                   >
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 shrink-0 overflow-hidden rounded bg-surface-100">
-                          {p.variants[0]?.image_url && (
-                            <img
-                              src={p.variants[0].image_url}
-                              alt=""
-                              className="h-full w-full object-cover"
-                            />
-                          )}
-                        </div>
-                        <p className="line-clamp-2 max-w-xs text-surface-900">{p.title}</p>
-                      </div>
-                    </td>
-                    <td className="px-4 py-2 text-surface-600">{p.brand || '—'}</td>
-                    <td className="px-4 py-2 text-surface-600">
-                      {(p.category_id && categoryNameById.get(p.category_id)) || '—'}
-                    </td>
-                    <td className="px-4 py-2">
-                      <Badge tone="neutral">{p.source}</Badge>
-                    </td>
-                    <td className="px-4 py-2">
-                      <Badge tone={statusTone[p.status]}>{p.status.replace('_', ' ')}</Badge>
-                    </td>
-                    <td className="px-4 py-2 text-right text-surface-500">{p.variants.length}</td>
-                    <td className="px-4 py-2 text-right">
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openProduct(p);
-                        }}
-                      >
-                        Edit
-                      </Button>
-                    </td>
+                    <option value="">Move to category…</option>
+                    {categories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {'— '.repeat(c.depth)}
+                        {c.name}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    disabled={bulkActionPending !== null || !bulkCategoryId}
+                    onClick={() => runBatchAction('set_category', bulkCategoryId)}
+                  >
+                    {bulkActionPending === 'set_category' && <Spinner className="h-3.5 w-3.5" />}
+                    Move
+                  </Button>
+                </div>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={bulkActionPending !== null}
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear selection
+                </Button>
+              </div>
+            </Panel>
+          )}
+
+          <Panel className="overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead className="bg-surface-50 text-left text-xs text-surface-500">
+                  <tr>
+                    <th className="w-10 px-4 py-2 font-medium">
+                      <input
+                        ref={selectAllRef}
+                        type="checkbox"
+                        aria-label="Select all products on this page"
+                        checked={allOnPageSelected}
+                        onChange={toggleSelectAll}
+                        className="h-4 w-4 rounded border-surface-300"
+                      />
+                    </th>
+                    <th className="px-4 py-2 font-medium">Product</th>
+                    <th className="px-4 py-2 font-medium">Brand</th>
+                    <th className="px-4 py-2 font-medium">Category</th>
+                    <th className="px-4 py-2 font-medium">Source</th>
+                    <th className="px-4 py-2 font-medium">Status</th>
+                    <th className="px-4 py-2 font-medium text-right">Variants</th>
+                    <th className="px-4 py-2 font-medium text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
+                </thead>
+                <tbody className="divide-y divide-surface-100">
+                  {products.map((p) => (
+                    <tr
+                      key={p.id}
+                      className="cursor-pointer hover:bg-surface-50"
+                      onClick={() => openProduct(p)}
+                    >
+                      <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Select ${p.title}`}
+                          checked={selectedIds.has(p.id)}
+                          onChange={() => toggleSelected(p.id)}
+                          className="h-4 w-4 rounded border-surface-300"
+                        />
+                      </td>
+                      <td className="px-4 py-2">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-10 shrink-0 overflow-hidden rounded bg-surface-100">
+                            {p.variants[0]?.image_url && (
+                              <img
+                                src={p.variants[0].image_url}
+                                alt=""
+                                className="h-full w-full object-cover"
+                              />
+                            )}
+                          </div>
+                          <p className="line-clamp-2 max-w-xs text-surface-900">{p.title}</p>
+                        </div>
+                      </td>
+                      <td className="px-4 py-2 text-surface-600">{p.brand || '—'}</td>
+                      <td className="px-4 py-2 text-surface-600">
+                        {(p.category_id && categoryNameById.get(p.category_id)) || '—'}
+                      </td>
+                      <td className="px-4 py-2">
+                        <Badge tone="neutral">{p.source}</Badge>
+                      </td>
+                      <td className="px-4 py-2">
+                        <Badge tone={statusTone[p.status]}>{p.status.replace('_', ' ')}</Badge>
+                      </td>
+                      <td className="px-4 py-2 text-right text-surface-500">{p.variants.length}</td>
+                      <td className="px-4 py-2 text-right">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openProduct(p);
+                          }}
+                        >
+                          Edit
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Panel>
+        </>
       )}
 
       {!loading && products.length > 0 && (

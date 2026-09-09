@@ -17,7 +17,7 @@ from app.models.api_sync_log import ApiSyncLog
 from app.models.audit_log import AdminAuditLog
 from app.models.category import Category, category_tree_options
 from app.models.coupon import Coupon
-from app.models.order import Order, OrderStatus
+from app.models.order import Order, OrderItem, OrderStatus
 from app.models.pricing_rule import PricingRule
 from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
 from app.models.review import Review
@@ -37,6 +37,8 @@ from app.schemas.admin import (
     ImportProductIn,
     PricingRuleIn,
     PricingRuleOut,
+    ProductBatchIn,
+    ProductBatchResultOut,
     ProductCreateIn,
     ProductUpdateIn,
     SearchResultOut,
@@ -543,3 +545,93 @@ async def delete_review(
         await db.delete(review)
         log_admin_action(db, admin.id, "review.delete", "review", review_id, {"product_id": str(review.product_id)})
         await db.commit()
+
+
+# --- Bulk product catalog actions ------------------------------------------------
+# Kept as a standalone block (own function, own imports already merged above) so it
+# doesn't collide with other concurrent edits to the products routes above.
+
+
+@router.post("/products/batch", response_model=ProductBatchResultOut)
+async def batch_update_products(
+    payload: ProductBatchIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> ProductBatchResultOut:
+    """Applies one action to every product in `product_ids` at once.
+
+    activate/deactivate/set_category are plain field updates, applied to every matching
+    product in a single transaction. delete mirrors delete_category's referential-integrity
+    check (409-if-in-use there; here, skip-and-report instead of failing the whole batch):
+    a product with any order history - i.e. any of its variants appears on an OrderItem -
+    is left alone and reported back in `blocked` rather than deleted, since deleting it
+    would orphan that order's line items.
+
+    Ids that don't match an existing product are reported in `not_found` rather than
+    404ing the whole request - a batch action shouldn't fail entirely because one row
+    was deleted by someone else a moment earlier. Exactly one audit log entry covers
+    the whole batch, not one per product.
+    """
+    if not payload.product_ids:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No product ids were given")
+    if payload.action == "set_category" and payload.category_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="category_id is required for the set_category action"
+        )
+
+    # De-dupe while preserving the caller's order, so results line up predictably.
+    ids = list(dict.fromkeys(payload.product_ids))
+
+    result = await db.scalars(select(Product).where(Product.id.in_(ids)))
+    products_by_id = {p.id: p for p in result.all()}
+    not_found = [pid for pid in ids if pid not in products_by_id]
+    found_ids = [pid for pid in ids if pid in products_by_id]
+
+    updated: list[uuid.UUID] = []
+    blocked: list[uuid.UUID] = []
+
+    if payload.action == "delete":
+        referenced_product_ids: set[uuid.UUID] = set()
+        if found_ids:
+            ref_stmt = (
+                select(ProductVariant.product_id)
+                .join(OrderItem, OrderItem.variant_id == ProductVariant.id)
+                .where(ProductVariant.product_id.in_(found_ids))
+                .distinct()
+            )
+            referenced_product_ids = set((await db.scalars(ref_stmt)).all())
+
+        for pid in found_ids:
+            if pid in referenced_product_ids:
+                blocked.append(pid)
+                continue
+            await db.delete(products_by_id[pid])
+            updated.append(pid)
+    else:
+        for pid in found_ids:
+            product = products_by_id[pid]
+            if payload.action == "activate":
+                product.status = ProductStatus.active
+            elif payload.action == "deactivate":
+                product.status = ProductStatus.inactive
+            elif payload.action == "set_category":
+                product.category_id = payload.category_id
+            updated.append(pid)
+
+    log_admin_action(
+        db,
+        admin.id,
+        f"product.batch_{payload.action}",
+        "product",
+        None,
+        {
+            "product_ids": [str(pid) for pid in ids],
+            "updated": [str(pid) for pid in updated],
+            "not_found": [str(pid) for pid in not_found],
+            "blocked": [str(pid) for pid in blocked],
+            "category_id": str(payload.category_id) if payload.action == "set_category" else None,
+        },
+    )
+    await db.commit()
+
+    return ProductBatchResultOut(updated=updated, not_found=not_found, blocked=blocked)

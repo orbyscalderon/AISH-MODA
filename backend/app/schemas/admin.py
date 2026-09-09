@@ -1,6 +1,7 @@
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -82,6 +83,25 @@ class VariantUpdateIn(BaseModel):
     stock: int | None = None
     image_url: str | None = None
     image_urls: list[str] | None = None
+
+
+class ProductBatchIn(BaseModel):
+    """POST /admin/products/batch body. `category_id` is required (and only used)
+    when action is "set_category"."""
+
+    product_ids: list[uuid.UUID]
+    action: Literal["activate", "deactivate", "delete", "set_category"]
+    category_id: uuid.UUID | None = None
+
+
+class ProductBatchResultOut(BaseModel):
+    """Reports per-id outcomes instead of failing the whole batch: `not_found` ids
+    simply didn't match a product, `blocked` ids matched a delete request but were
+    skipped because they're referenced by order history."""
+
+    updated: list[uuid.UUID]
+    not_found: list[uuid.UUID]
+    blocked: list[uuid.UUID]
 
 
 class CategoryIn(BaseModel):
