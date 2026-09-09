@@ -15,9 +15,12 @@ export function PrivacyPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">1. Responsable del tratamiento</h2>
           <p className="mt-2">
-            <strong className="font-semibold">OCA HOLDING GROUP, LLC</strong>, operadora de AISH, es responsable
-            del tratamiento de los datos personales que recopilamos a través de este Sitio. Puedes contactarnos por
-            los canales indicados en el Sitio para cualquier consulta sobre esta política.
+            <strong className="font-semibold">OCA HOLDING GROUP, LLC</strong>, una compañía de responsabilidad
+            limitada (LLC) constituida bajo las leyes del Estado de Wyoming, Estados Unidos, con domicilio en 30 N
+            Gould St, STE R, Sheridan, WY 82801, USA, y operadora de AISH, es responsable del tratamiento de los
+            datos personales que recopilamos a través de este Sitio. Puedes contactarnos en{' '}
+            <a href="mailto:legal@aishmoda.com" className="text-blush-600 hover:underline">legal@aishmoda.com</a>{' '}
+            para cualquier consulta sobre esta política.
           </p>
         </section>
 
@@ -105,8 +108,9 @@ export function PrivacyPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">10. Contacto</h2>
           <p className="mt-2">
-            Si tienes preguntas sobre esta Política de Privacidad o el tratamiento de tus datos, contáctanos a través
-            de los canales indicados en el Sitio.
+            Si tienes preguntas sobre esta Política de Privacidad o el tratamiento de tus datos, contáctanos en{' '}
+            <a href="mailto:legal@aishmoda.com" className="text-blush-600 hover:underline">legal@aishmoda.com</a>, o
+            por correo postal a OCA HOLDING GROUP, LLC, 30 N Gould St, STE R, Sheridan, WY 82801, USA.
           </p>
         </section>
       </div>

@@ -16,9 +16,11 @@ export function TermsPage() {
           <h2 className="font-display text-lg text-ink-900">1. Objeto y aceptación</h2>
           <p className="mt-2">
             Estos Términos y Condiciones regulan el acceso y uso del sitio web de AISH (en adelante, "el
-            Sitio"), operado por <strong className="font-semibold">OCA HOLDING GROUP, LLC</strong>, y la compra de
-            productos a través de él. Al crear una cuenta, navegar por el catálogo o realizar un pedido, aceptas
-            quedar vinculado por estos términos. Si no estás de acuerdo, te pedimos que no uses el Sitio.
+            Sitio"), operado por <strong className="font-semibold">OCA HOLDING GROUP, LLC</strong>, una compañía de
+            responsabilidad limitada (LLC) constituida bajo las leyes del Estado de Wyoming, Estados Unidos, con
+            domicilio en 30 N Gould St, STE R, Sheridan, WY 82801, USA, y la compra de productos a través de él. Al
+            crear una cuenta, navegar por el catálogo o realizar un pedido, aceptas quedar vinculado por estos
+            términos. Si no estás de acuerdo, te pedimos que no uses el Sitio.
           </p>
         </section>
 
@@ -80,8 +82,8 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">7. Propiedad intelectual</h2>
           <p className="mt-2">
-            El contenido propio del Sitio (marca, diseño, textos y logotipos de AISH) es propiedad de sus
-            titulares. Las imágenes y descripciones de productos pertenecen a sus respectivos proveedores o
+            El contenido propio del Sitio (marca, diseño, textos y logotipos de AISH) es propiedad de OCA HOLDING
+            GROUP, LLC. Las imágenes y descripciones de productos pertenecen a sus respectivos proveedores o
             fabricantes y se usan con fines exclusivamente informativos.
           </p>
         </section>
@@ -99,17 +101,17 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">9. Ley aplicable</h2>
           <p className="mt-2">
-            Estos términos se rigen por la legislación aplicable en la jurisdicción en la que OCA HOLDING GROUP, LLC
-            esté constituida, sin perjuicio de los derechos imperativos que la ley de tu país de residencia pueda
-            reconocerte como consumidor.
+            Estos términos se rigen por las leyes del Estado de Wyoming, Estados Unidos, sin perjuicio de los
+            derechos imperativos que la ley de tu país de residencia pueda reconocerte como consumidor.
           </p>
         </section>
 
         <section>
           <h2 className="font-display text-lg text-ink-900">10. Contacto</h2>
           <p className="mt-2">
-            Si tienes dudas sobre estos Términos y Condiciones, escríbenos a través de los canales de contacto
-            indicados en el Sitio.
+            Si tienes dudas sobre estos Términos y Condiciones, escríbenos a{' '}
+            <a href="mailto:legal@aishmoda.com" className="text-blush-600 hover:underline">legal@aishmoda.com</a>, o
+            por correo postal a OCA HOLDING GROUP, LLC, 30 N Gould St, STE R, Sheridan, WY 82801, USA.
           </p>
         </section>
       </div>
