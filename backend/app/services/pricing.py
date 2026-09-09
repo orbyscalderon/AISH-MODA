@@ -6,12 +6,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.models.pricing_rule import PricingRule
+from app.models.product import ProductSource
 
 settings = get_settings()
 
 
-async def get_margin_percent(db: AsyncSession, category_id: uuid.UUID | None) -> Decimal:
-    """Category-specific margin if an admin has set one, else the global rule, else the env default."""
+async def get_margin_percent(
+    db: AsyncSession, category_id: uuid.UUID | None, source: ProductSource | None = None
+) -> Decimal:
+    """Category-specific margin if an admin has set one, else the global rule,
+    else the plain env default. `source` isn't used for margin (Shein's
+    per-order economics are handled via get_shipping_cost's real free-shipping
+    threshold instead), but is accepted here so callers have one place to pass
+    it if a source-specific margin rule is ever needed."""
     if category_id is not None:
         rule = await db.scalar(select(PricingRule).where(PricingRule.category_id == category_id))
         if rule:
@@ -22,6 +29,20 @@ async def get_margin_percent(db: AsyncSession, category_id: uuid.UUID | None) ->
         return Decimal(str(global_rule.margin_percent))
 
     return Decimal(str(settings.DEFAULT_MARGIN_PERCENT))
+
+
+def get_shipping_cost(source: ProductSource, cost_price: Decimal) -> Decimal:
+    """Real shein.com checkout economics: standard shipping is free once the
+    order reaches SHEIN_FREE_SHIPPING_THRESHOLD, otherwise it costs
+    SHEIN_STANDARD_SHIPPING_COST - confirmed against a real shein.com shipping
+    quote (2026-09), not assumed. Every other source keeps the flat
+    DEFAULT_SHIPPING_COST (0 unless configured otherwise) since Shein is the
+    only one fulfilled by a manual purchase with no shipping-cost API."""
+    if source == ProductSource.shein:
+        if cost_price >= Decimal(str(settings.SHEIN_FREE_SHIPPING_THRESHOLD)):
+            return Decimal("0.00")
+        return Decimal(str(settings.SHEIN_STANDARD_SHIPPING_COST))
+    return Decimal(str(settings.DEFAULT_SHIPPING_COST))
 
 
 def compute_sale_price(

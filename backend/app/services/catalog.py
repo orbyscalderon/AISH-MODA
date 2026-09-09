@@ -8,7 +8,7 @@ from app.core.config import get_settings
 from app.models.category import Category
 from app.models.product import Product, ProductVariant
 from app.services.currency import convert
-from app.services.pricing import compute_sale_price, get_margin_percent
+from app.services.pricing import compute_sale_price, get_margin_percent, get_shipping_cost
 
 settings = get_settings()
 
@@ -56,7 +56,7 @@ async def upsert_product(db: AsyncSession, normalized: NormalizedProduct) -> Pro
         if category:
             product.category_id = category.id
 
-    margin_percent = await get_margin_percent(db, product.category_id)
+    margin_percent = await get_margin_percent(db, product.category_id, normalized.source)
 
     existing_variants = {
         v.sku: v
@@ -72,7 +72,8 @@ async def upsert_product(db: AsyncSession, normalized: NormalizedProduct) -> Pro
         cost_price = await convert(
             normalized_variant.cost_price, normalized_variant.currency, settings.BASE_CURRENCY
         )
-        sale_price = compute_sale_price(cost_price, margin_percent=margin_percent)
+        shipping_cost = get_shipping_cost(normalized.source, cost_price)
+        sale_price = compute_sale_price(cost_price, margin_percent=margin_percent, shipping_cost=shipping_cost)
         variant = existing_variants.get(normalized_variant.sku)
         if variant:
             variant.cost_price = cost_price

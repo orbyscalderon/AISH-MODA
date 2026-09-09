@@ -48,6 +48,13 @@ class Settings(BaseSettings):
     SMTP_USE_TLS: bool = True
 
     DEFAULT_MARGIN_PERCENT: float = 30.0
+    # Real shein.com checkout thresholds (confirmed 2026-09 for a US shipping
+    # address): standard shipping is free once the order total reaches this
+    # amount, otherwise it costs SHEIN_STANDARD_SHIPPING_COST. Since Shein
+    # fulfillment is a manual purchase (no order-placement API), this is baked
+    # into the sale price at import time rather than left as an unmodeled cost.
+    SHEIN_FREE_SHIPPING_THRESHOLD: float = 15.0
+    SHEIN_STANDARD_SHIPPING_COST: float = 3.99
     DEFAULT_SHIPPING_COST: float = 0.0
     DEFAULT_TAX_PERCENT: float = 0.0
     BASE_CURRENCY: str = "USD"

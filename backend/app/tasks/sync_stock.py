@@ -13,7 +13,7 @@ from app.models.api_sync_log import ApiSyncLog
 from app.models.product import Product, ProductStatus
 from app.services.credentials import get_provider_credentials
 from app.services.currency import convert
-from app.services.pricing import compute_sale_price, get_margin_percent
+from app.services.pricing import compute_sale_price, get_margin_percent, get_shipping_cost
 
 logger = logging.getLogger(__name__)
 settings = get_settings()
@@ -68,7 +68,7 @@ async def _sync_all_stock() -> None:
 async def _apply_normalized_stock(db: AsyncSession, product: Product, normalized: NormalizedProduct) -> None:
     await db.refresh(product, attribute_names=["variants"])
     variants_by_sku = {v.sku: v for v in product.variants}
-    margin_percent = await get_margin_percent(db, product.category_id)
+    margin_percent = await get_margin_percent(db, product.category_id, product.source)
     total_stock = 0
 
     for normalized_variant in normalized.variants:
@@ -78,7 +78,8 @@ async def _apply_normalized_stock(db: AsyncSession, product: Product, normalized
         cost_price = await convert(normalized_variant.cost_price, normalized_variant.currency, settings.BASE_CURRENCY)
         variant.stock = normalized_variant.stock
         variant.cost_price = cost_price
-        variant.sale_price = compute_sale_price(cost_price, margin_percent=margin_percent)
+        shipping_cost = get_shipping_cost(product.source, cost_price)
+        variant.sale_price = compute_sale_price(cost_price, margin_percent=margin_percent, shipping_cost=shipping_cost)
         total_stock += variant.stock
 
     product.status = ProductStatus.active if total_stock > 0 else ProductStatus.out_of_stock
