@@ -26,6 +26,7 @@ import type {
   ProductOut,
   ProductStatus,
 } from '@/types';
+import { PRODUCT_STATUS_LABEL } from '@/lib/statusLabels';
 
 const PAGE_SIZE = 20;
 
@@ -136,7 +137,7 @@ export function ProductsPage() {
       setPage(targetPage);
       setSelectedIds(new Set());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load products');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los productos');
     } finally {
       setLoading(false);
     }
@@ -186,7 +187,7 @@ export function ProductsPage() {
     if (selectedIds.size === 0) return;
     if (action === 'delete') {
       const confirmed = window.confirm(
-        `Delete ${selectedIds.size} product${selectedIds.size === 1 ? '' : 's'}? Products with order history will be skipped.`,
+        `¿Eliminar ${selectedIds.size} producto${selectedIds.size === 1 ? '' : 's'}? Los que tienen pedidos se omitirán.`,
       );
       if (!confirmed) return;
     }
@@ -212,7 +213,7 @@ export function ProductsPage() {
       setBulkCategoryId('');
       await load(page);
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Bulk action failed', 'error');
+      push(err instanceof Error ? err.message : 'La acción masiva falló', 'error');
     } finally {
       setBulkActionPending(null);
     }
@@ -230,9 +231,9 @@ export function ProductsPage() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      push('Catalog exported.', 'success');
+      push('Catálogo exportado.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to export products', 'error');
+      push(err instanceof Error ? err.message : 'No se pudieron exportar los productos', 'error');
     } finally {
       setExportingCsv(false);
     }
@@ -261,7 +262,7 @@ export function ProductsPage() {
       }
     } catch (err) {
       const message =
-        err instanceof ApiRequestError ? err.message : 'Failed to import CSV unexpectedly.';
+        err instanceof ApiRequestError ? err.message : 'La importación del CSV falló inesperadamente.';
       push(message, 'error');
     } finally {
       setImportingCsv(false);
@@ -300,33 +301,33 @@ export function ProductsPage() {
 
   const handleCreateManual = async () => {
     if (!manualTitle.trim()) {
-      push('Title is required.', 'error');
+      push('El título es obligatorio.', 'error');
       return;
     }
     if (manualVariants.length === 0) {
-      push('Add at least one variant.', 'error');
+      push('Agrega al menos una variante.', 'error');
       return;
     }
 
     const variantsPayload: ManualVariantCreatePayload[] = [];
     for (const row of manualVariants) {
       if (!row.sku.trim()) {
-        push('Every variant needs a SKU.', 'error');
+        push('Cada variante necesita un SKU.', 'error');
         return;
       }
       const cost = Number(row.cost_price);
       if (row.cost_price.trim() === '' || Number.isNaN(cost) || cost < 0) {
-        push(`Enter a valid cost price for SKU ${row.sku}.`, 'error');
+        push(`Escribe un precio de costo válido para el SKU ${row.sku}.`, 'error');
         return;
       }
       const sale = Number(row.sale_price);
       if (row.sale_price.trim() === '' || Number.isNaN(sale) || sale < 0) {
-        push(`Enter a valid sale price for SKU ${row.sku}.`, 'error');
+        push(`Escribe un precio de venta válido para el SKU ${row.sku}.`, 'error');
         return;
       }
       const stock = Number(row.stock);
       if (row.stock.trim() === '' || !Number.isInteger(stock) || stock < 0) {
-        push(`Enter a valid non-negative whole number for stock on SKU ${row.sku}.`, 'error');
+        push(`Escribe un stock válido (entero, 0 o más) para el SKU ${row.sku}.`, 'error');
         return;
       }
       const urls = parseImageUrls(row.image_urls);
@@ -352,12 +353,12 @@ export function ProductsPage() {
         category_id: manualCategoryId || null,
         variants: variantsPayload,
       });
-      push(`Product "${product.title}" created.`, 'success');
+      push(`Producto "${product.title}" creado.`, 'success');
       setManualOpen(false);
       resetManualForm();
       navigate(`/products/${product.id}`);
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to create product', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo crear el producto', 'error');
     } finally {
       setCreatingManual(false);
     }
@@ -366,8 +367,8 @@ export function ProductsPage() {
   return (
     <div>
       <PageHeader
-        title="Products"
-        description="Search the catalog to edit an existing product's details, category, status, or variants."
+        title="Productos"
+        description="Busca en el catálogo para editar detalles, categoría, estado o variantes de un producto."
         actions={
           <>
             <input
@@ -384,7 +385,7 @@ export function ProductsPage() {
               disabled={importingCsv}
             >
               {importingCsv && <Spinner className="h-3.5 w-3.5" />}
-              Import CSV
+              Importar CSV
             </Button>
             <Button
               size="sm"
@@ -393,7 +394,7 @@ export function ProductsPage() {
               disabled={exportingCsv}
             >
               {exportingCsv && <Spinner className="h-3.5 w-3.5" />}
-              Export CSV
+              Exportar CSV
             </Button>
             <Button size="sm" onClick={openManualModal}>
               Nuevo producto manual
@@ -409,7 +410,7 @@ export function ProductsPage() {
               {csvImportErrors.length} row{csvImportErrors.length === 1 ? '' : 's'} failed to import
             </p>
             <Button size="sm" variant="ghost" onClick={() => setCsvImportErrors(null)}>
-              Dismiss
+              Descartar
             </Button>
           </div>
           <ul className="max-h-48 space-y-1 overflow-y-auto text-xs text-surface-600">
@@ -425,17 +426,17 @@ export function ProductsPage() {
       <Panel className="mb-6 p-4">
         <form onSubmit={handleSearch} className="flex flex-wrap items-end gap-3">
           <div className="min-w-[16rem] flex-1">
-            <label className="mb-1 block text-xs font-medium text-surface-600">Search</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Buscar</label>
             <Input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Title contains…"
+              placeholder="El título contiene…"
             />
           </div>
           <div className="w-56">
-            <label className="mb-1 block text-xs font-medium text-surface-600">Category</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Categoría</label>
             <Select value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
-              <option value="">All categories</option>
+              <option value="">Todas las categorías</option>
               {categories.map((c) => (
                 <option key={c.id} value={c.id}>
                   {'— '.repeat(c.depth)}
@@ -445,16 +446,16 @@ export function ProductsPage() {
             </Select>
           </div>
           <div className="w-48">
-            <label className="mb-1 block text-xs font-medium text-surface-600">Brand</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Marca</label>
             <Input
               value={brand}
               onChange={(e) => setBrand(e.target.value)}
-              placeholder="e.g. Nike"
+              placeholder="ej. Nike"
             />
           </div>
           <Button type="submit" disabled={loading}>
             {loading && <Spinner className="h-3.5 w-3.5" />}
-            Search
+            Buscar
           </Button>
         </form>
       </Panel>
@@ -468,10 +469,10 @@ export function ProductsPage() {
       {loading ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading products…</span>
+          <span className="text-sm">Cargando productos…</span>
         </div>
       ) : products.length === 0 ? (
-        <EmptyState title="No products found" hint="Try a different search, category, or brand." />
+        <EmptyState title="No se encontraron productos" hint="Prueba otra búsqueda, categoría o marca." />
       ) : (
         <>
           {selectedIds.size > 0 && (
@@ -487,7 +488,7 @@ export function ProductsPage() {
                   onClick={() => runBatchAction('activate')}
                 >
                   {bulkActionPending === 'activate' && <Spinner className="h-3.5 w-3.5" />}
-                  Activate
+                  Activar
                 </Button>
                 <Button
                   size="sm"
@@ -496,7 +497,7 @@ export function ProductsPage() {
                   onClick={() => runBatchAction('deactivate')}
                 >
                   {bulkActionPending === 'deactivate' && <Spinner className="h-3.5 w-3.5" />}
-                  Deactivate
+                  Desactivar
                 </Button>
                 <Button
                   size="sm"
@@ -505,7 +506,7 @@ export function ProductsPage() {
                   onClick={() => runBatchAction('delete')}
                 >
                   {bulkActionPending === 'delete' && <Spinner className="h-3.5 w-3.5" />}
-                  Delete
+                  Eliminar
                 </Button>
                 <div className="flex items-center gap-1.5">
                   <Select
@@ -514,7 +515,7 @@ export function ProductsPage() {
                     onChange={(e) => setBulkCategoryId(e.target.value)}
                     disabled={bulkActionPending !== null}
                   >
-                    <option value="">Move to category…</option>
+                    <option value="">Mover a categoría…</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {'— '.repeat(c.depth)}
@@ -529,7 +530,7 @@ export function ProductsPage() {
                     onClick={() => runBatchAction('set_category', bulkCategoryId)}
                   >
                     {bulkActionPending === 'set_category' && <Spinner className="h-3.5 w-3.5" />}
-                    Move
+                    Mover
                   </Button>
                 </div>
                 <Button
@@ -538,7 +539,7 @@ export function ProductsPage() {
                   disabled={bulkActionPending !== null}
                   onClick={() => setSelectedIds(new Set())}
                 >
-                  Clear selection
+                  Quitar selección
                 </Button>
               </div>
             </Panel>
@@ -553,19 +554,19 @@ export function ProductsPage() {
                       <input
                         ref={selectAllRef}
                         type="checkbox"
-                        aria-label="Select all products on this page"
+                        aria-label="Seleccionar todos los productos de esta página"
                         checked={allOnPageSelected}
                         onChange={toggleSelectAll}
                         className="h-4 w-4 rounded border-surface-300"
                       />
                     </th>
-                    <th className="px-4 py-2 font-medium">Product</th>
-                    <th className="px-4 py-2 font-medium">Brand</th>
-                    <th className="px-4 py-2 font-medium">Category</th>
-                    <th className="px-4 py-2 font-medium">Source</th>
-                    <th className="px-4 py-2 font-medium">Status</th>
-                    <th className="px-4 py-2 font-medium text-right">Variants</th>
-                    <th className="px-4 py-2 font-medium text-right">Actions</th>
+                    <th className="px-4 py-2 font-medium">Producto</th>
+                    <th className="px-4 py-2 font-medium">Marca</th>
+                    <th className="px-4 py-2 font-medium">Categoría</th>
+                    <th className="px-4 py-2 font-medium">Origen</th>
+                    <th className="px-4 py-2 font-medium">Estado</th>
+                    <th className="px-4 py-2 font-medium text-right">Variantes</th>
+                    <th className="px-4 py-2 font-medium text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
@@ -578,7 +579,7 @@ export function ProductsPage() {
                       <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
-                          aria-label={`Select ${p.title}`}
+                          aria-label={`Seleccionar ${p.title}`}
                           checked={selectedIds.has(p.id)}
                           onChange={() => toggleSelected(p.id)}
                           className="h-4 w-4 rounded border-surface-300"
@@ -606,7 +607,7 @@ export function ProductsPage() {
                         <Badge tone="neutral">{p.source}</Badge>
                       </td>
                       <td className="px-4 py-2">
-                        <Badge tone={statusTone[p.status]}>{p.status.replace('_', ' ')}</Badge>
+                        <Badge tone={statusTone[p.status]}>{PRODUCT_STATUS_LABEL[p.status]}</Badge>
                       </td>
                       <td className="px-4 py-2 text-right text-surface-500">{p.variants.length}</td>
                       <td className="px-4 py-2 text-right">
@@ -618,7 +619,7 @@ export function ProductsPage() {
                             openProduct(p);
                           }}
                         >
-                          Edit
+                          Editar
                         </Button>
                       </td>
                     </tr>
@@ -640,7 +641,7 @@ export function ProductsPage() {
               disabled={page <= 1 || loading}
               onClick={() => load(page - 1)}
             >
-              Previous
+              Anterior
             </Button>
             <Button
               size="sm"
@@ -648,7 +649,7 @@ export function ProductsPage() {
               disabled={products.length < PAGE_SIZE || loading}
               onClick={() => load(page + 1)}
             >
-              Next
+              Siguiente
             </Button>
           </div>
         </div>
@@ -662,11 +663,11 @@ export function ProductsPage() {
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={closeManualModal} disabled={creatingManual}>
-                Cancel
+                Cancelar
               </Button>
               <Button onClick={handleCreateManual} disabled={creatingManual}>
                 {creatingManual && <Spinner className="h-3.5 w-3.5" />}
-                Create product
+                Crear producto
               </Button>
             </div>
           }
@@ -679,34 +680,34 @@ export function ProductsPage() {
             className="space-y-4"
           >
             <div>
-              <label className="mb-1 block text-xs font-medium text-surface-600">Title</label>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Título</label>
               <Input value={manualTitle} onChange={(e) => setManualTitle(e.target.value)} />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-surface-600">Description</label>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Descripción</label>
               <Textarea
                 rows={3}
                 value={manualDescription}
                 onChange={(e) => setManualDescription(e.target.value)}
-                placeholder="Optional"
+                placeholder="Opcional"
               />
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1 block text-xs font-medium text-surface-600">Brand</label>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Marca</label>
                 <Input
                   value={manualBrand}
                   onChange={(e) => setManualBrand(e.target.value)}
-                  placeholder="Optional"
+                  placeholder="Opcional"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-surface-600">Category</label>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Categoría</label>
                 <Select
                   value={manualCategoryId}
                   onChange={(e) => setManualCategoryId(e.target.value)}
                 >
-                  <option value="">No category</option>
+                  <option value="">Sin categoría</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {'— '.repeat(c.depth)}
@@ -731,15 +732,15 @@ export function ProductsPage() {
                   <thead className="text-left text-surface-400">
                     <tr>
                       <th className="pb-1 pr-2 font-medium">SKU</th>
-                      <th className="pb-1 pr-2 font-medium">Size</th>
+                      <th className="pb-1 pr-2 font-medium">Talla</th>
                       <th className="pb-1 pr-2 font-medium">Color</th>
-                      <th className="pb-1 pr-2 font-medium">Shade</th>
-                      <th className="pb-1 pr-2 font-medium">Cost price</th>
-                      <th className="pb-1 pr-2 font-medium">Sale price</th>
+                      <th className="pb-1 pr-2 font-medium">Tono</th>
+                      <th className="pb-1 pr-2 font-medium">Precio de costo</th>
+                      <th className="pb-1 pr-2 font-medium">Precio de venta</th>
                       <th className="pb-1 pr-2 font-medium">Stock</th>
                       <th className="pb-1 pr-2 font-medium">Image URL</th>
-                      <th className="pb-1 pr-2 font-medium">Gallery URLs</th>
-                      <th className="pb-1 font-medium text-right">Actions</th>
+                      <th className="pb-1 pr-2 font-medium">URLs de la galería</th>
+                      <th className="pb-1 font-medium text-right">Acciones</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-100">
@@ -825,7 +826,7 @@ export function ProductsPage() {
                             onChange={(e) =>
                               setManualVariantField(row.key, 'image_urls', e.target.value)
                             }
-                            placeholder={'One URL per line…'}
+                            placeholder={'Una URL por línea…'}
                           />
                         </td>
                         <td className="py-1.5 text-right">
@@ -836,7 +837,7 @@ export function ProductsPage() {
                             disabled={manualVariants.length <= 1}
                             onClick={() => removeManualVariantRow(row.key)}
                           >
-                            Remove
+                            Quitar
                           </Button>
                         </td>
                       </tr>

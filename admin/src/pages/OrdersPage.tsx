@@ -15,6 +15,7 @@ import {
   Spinner,
 } from '@/components/ui';
 import type { Order, OrderStatus } from '@/types';
+import { ORDER_STATUS_LABEL } from '@/lib/statusLabels';
 
 const STATUSES: OrderStatus[] = ['pending', 'paid', 'processing', 'shipped', 'delivered', 'cancelled'];
 
@@ -87,7 +88,7 @@ export function OrdersPage() {
       const data = await fetchOrders();
       setOrders(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load orders');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los pedidos');
     } finally {
       setLoading(false);
     }
@@ -157,10 +158,10 @@ export function OrdersPage() {
     try {
       const updated = await updateOrder(selected.id, patch);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
-      push(`Order #${updated.id.slice(0, 8)} updated.`, 'success');
+      push(`Pedido #${updated.id.slice(0, 8)} actualizado.`, 'success');
       closeModal();
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to update order', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo actualizar el pedido', 'error');
     } finally {
       setSaving(false);
     }
@@ -173,9 +174,9 @@ export function OrdersPage() {
       const updated = await retryFulfillment(selected.id);
       setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
       setSelected(updated);
-      push('Fulfillment retried.', 'success');
+      push('Despacho reintentado.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to retry fulfillment', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo reintentar el despacho', 'error');
     } finally {
       setRetrying(false);
     }
@@ -184,28 +185,28 @@ export function OrdersPage() {
   return (
     <div>
       <PageHeader
-        title="Orders"
-        description="All customer orders across the store."
+        title="Pedidos"
+        description="Todos los pedidos de la tienda."
         actions={
           <Button size="sm" variant="secondary" onClick={load} disabled={loading}>
             {loading && <Spinner className="h-3.5 w-3.5" />}
-            Refresh
+            Actualizar
           </Button>
         }
       />
 
       <Panel className="mb-4 flex items-end gap-3 p-4">
         <div className="w-48">
-          <label className="mb-1 block text-xs font-medium text-surface-600">Status</label>
+          <label className="mb-1 block text-xs font-medium text-surface-600">Estado</label>
           <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as OrderStatus | '' | 'returns')}
           >
-            <option value="">All statuses</option>
+            <option value="">Todos los estados</option>
             <option value="returns">Devolución solicitada</option>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
-                {s}
+                {ORDER_STATUS_LABEL[s]}
               </option>
             ))}
           </Select>
@@ -224,22 +225,22 @@ export function OrdersPage() {
       {loading && orders.length === 0 ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading orders…</span>
+          <span className="text-sm">Cargando pedidos…</span>
         </div>
       ) : filtered.length === 0 ? (
-        <EmptyState title="No orders found" hint="Try a different status filter." />
+        <EmptyState title="No se encontraron pedidos" hint="Prueba con otro filtro de estado." />
       ) : (
         <Panel className="overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-surface-50 text-left text-xs text-surface-500">
               <tr>
-                <th className="px-4 py-2 font-medium">Order</th>
-                <th className="px-4 py-2 font-medium">Placed</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">Payment</th>
-                <th className="px-4 py-2 font-medium">Tracking</th>
+                <th className="px-4 py-2 font-medium">Pedido</th>
+                <th className="px-4 py-2 font-medium">Fecha</th>
+                <th className="px-4 py-2 font-medium">Estado</th>
+                <th className="px-4 py-2 font-medium">Pago</th>
+                <th className="px-4 py-2 font-medium">Rastreo</th>
                 <th className="px-4 py-2 font-medium text-right">Total</th>
-                <th className="px-4 py-2 font-medium text-right">Items</th>
+                <th className="px-4 py-2 font-medium text-right">Artículos</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">
@@ -254,7 +255,7 @@ export function OrdersPage() {
                   </td>
                   <td className="px-4 py-2 text-xs text-surface-500">{formatDate(order.created_at)}</td>
                   <td className="space-x-1 px-4 py-2">
-                    <Badge tone={statusTone[order.status]}>{order.status}</Badge>
+                    <Badge tone={statusTone[order.status]}>{ORDER_STATUS_LABEL[order.status]}</Badge>
                     {order.return_requested_at && <Badge tone="warning">devolución</Badge>}
                     {Number(order.refunded_amount ?? 0) > 0 && <Badge tone="neutral">reembolsado</Badge>}
                   </td>
@@ -273,7 +274,7 @@ export function OrdersPage() {
 
       {selected && (
         <Modal
-          title={`Order #${selected.id.slice(0, 8)}`}
+          title={`Pedido #${selected.id.slice(0, 8)}`}
           onClose={closeModal}
           footer={
             <div className="flex items-center justify-between gap-2">
@@ -291,11 +292,11 @@ export function OrdersPage() {
               </div>
               <div className="flex gap-2">
                 <Button variant="secondary" onClick={closeModal} disabled={saving}>
-                  Cancel
+                  Cancelar
                 </Button>
                 <Button onClick={handleSave} disabled={saving}>
                   {saving && <Spinner className="h-3.5 w-3.5" />}
-                  Save changes
+                  Guardar cambios
                 </Button>
               </div>
             </div>
@@ -315,17 +316,17 @@ export function OrdersPage() {
             )}
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <p className="text-xs text-surface-400">{selected.user_id ? 'Customer (user id)' : 'Customer (guest)'}</p>
+                <p className="text-xs text-surface-400">{selected.user_id ? 'Cliente (id de usuario)' : 'Cliente (invitado)'}</p>
                 <p className="font-mono text-xs text-surface-700">
                   {selected.user_id || selected.guest_email || '—'}
                 </p>
               </div>
               <div>
-                <p className="text-xs text-surface-400">Placed</p>
+                <p className="text-xs text-surface-400">Fecha</p>
                 <p className="text-surface-700">{formatDate(selected.created_at)}</p>
               </div>
               <div>
-                <p className="text-xs text-surface-400">Payment method</p>
+                <p className="text-xs text-surface-400">Método de pago</p>
                 <p className="text-surface-700">{selected.payment_method || '—'}</p>
               </div>
               <div>
@@ -356,18 +357,18 @@ export function OrdersPage() {
 
             <div className="grid grid-cols-2 gap-4 border-t border-surface-100 pt-4">
               <div>
-                <label className="mb-1 block text-xs font-medium text-surface-600">Status</label>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Estado</label>
                 <Select value={draftStatus} onChange={(e) => setDraftStatus(e.target.value as OrderStatus)}>
                   {STATUSES.map((s) => (
                     <option key={s} value={s}>
-                      {s}
+                      {ORDER_STATUS_LABEL[s]}
                     </option>
                   ))}
                 </Select>
               </div>
               <div>
                 <label className="mb-1 block text-xs font-medium text-surface-600">
-                  Tracking number
+                  Número de rastreo
                 </label>
                 <Input
                   value={draftTracking}
@@ -385,10 +386,10 @@ export function OrdersPage() {
                 <thead className="text-left text-surface-400">
                   <tr>
                     <th className="pb-1 font-medium">Variant ID</th>
-                    <th className="pb-1 font-medium text-right">Qty</th>
-                    <th className="pb-1 font-medium text-right">Unit price</th>
+                    <th className="pb-1 font-medium text-right">Cant.</th>
+                    <th className="pb-1 font-medium text-right">Precio unitario</th>
                     <th className="pb-1 font-medium text-right">Subtotal</th>
-                    <th className="pb-1 font-medium text-right">Fulfillment</th>
+                    <th className="pb-1 font-medium text-right">Despacho</th>
                     <th className="pb-1 font-medium text-right">Compra</th>
                   </tr>
                 </thead>

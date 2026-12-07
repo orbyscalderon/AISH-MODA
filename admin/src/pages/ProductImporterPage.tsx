@@ -78,9 +78,9 @@ export function ProductImporterPage() {
       const message =
         err instanceof ApiRequestError
           ? err.status === 502
-            ? `The ${source} provider is unavailable (credentials may not be configured). ${err.message}`
+            ? `El proveedor ${source} no está disponible (puede que falten credenciales). ${err.message}`
             : err.message
-          : 'Search failed unexpectedly.';
+          : 'La búsqueda falló inesperadamente.';
       setSearchError(message);
     } finally {
       setSearching(false);
@@ -106,14 +106,14 @@ export function ProductImporterPage() {
         saveRecentImports(next);
         return next;
       });
-      push(`Imported "${product.title}" (${product.variants.length} variant${product.variants.length === 1 ? '' : 's'})`, 'success');
+      push(`Importado "${product.title}" (${product.variants.length} variante${product.variants.length === 1 ? '' : 's'})`, 'success');
     } catch (err) {
       const message =
         err instanceof ApiRequestError
           ? err.status === 502
-            ? `Import failed — the ${result.source} provider call errored.`
+            ? `La importación falló: el proveedor ${result.source} devolvió un error.`
             : err.message
-          : 'Import failed unexpectedly.';
+          : 'La importación falló inesperadamente.';
       push(message, 'error');
     } finally {
       setImportingId(null);
@@ -123,14 +123,14 @@ export function ProductImporterPage() {
   return (
     <div>
       <PageHeader
-        title="Product Importer"
-        description="Search external catalogs and import products into the local store."
+        title="Importar productos"
+        description="Busca en los catálogos de proveedores e importa productos a la tienda."
       />
 
       <Panel className="mb-6 p-4">
         <form onSubmit={runSearch} className="flex flex-wrap items-end gap-3">
           <div className="w-40">
-            <label className="mb-1 block text-xs font-medium text-surface-600">Source</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Origen</label>
             <Select value={source} onChange={(e) => setSource(e.target.value as Source)}>
               {SOURCES.map((s) => (
                 <option key={s.value} value={s.value}>
@@ -140,16 +140,16 @@ export function ProductImporterPage() {
             </Select>
           </div>
           <div className="min-w-[16rem] flex-1">
-            <label className="mb-1 block text-xs font-medium text-surface-600">Search query</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Búsqueda</label>
             <Input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="e.g. matte lipstick, denim jacket…"
+              placeholder="ej. labial mate, chaqueta de mezclilla…"
             />
           </div>
           <Button type="submit" disabled={searching || !query.trim()}>
             {searching && <Spinner />}
-            Search
+            Buscar
           </Button>
         </form>
       </Panel>
@@ -170,13 +170,13 @@ export function ProductImporterPage() {
           )}
 
           {!searching && hasSearched && results.length === 0 && !searchError && (
-            <EmptyState title="No results" hint="Try a different search term or source." />
+            <EmptyState title="Sin resultados" hint="Prueba otra búsqueda u otro proveedor." />
           )}
 
           {!searching && !hasSearched && (
             <EmptyState
-              title="Search a provider to get started"
-              hint="Results from AliExpress, Amazon, Shein, or eBay will appear here."
+              title="Busca en un proveedor para empezar"
+              hint="Aquí aparecerán los resultados de AliExpress, Amazon, Shein o eBay."
             />
           )}
 
@@ -197,7 +197,7 @@ export function ProductImporterPage() {
                         />
                       ) : (
                         <div className="flex h-full w-full items-center justify-center text-xs text-surface-400">
-                          No image
+                          Sin imagen
                         </div>
                       )}
                     </div>
@@ -217,7 +217,7 @@ export function ProductImporterPage() {
                           onClick={() => handleImport(r)}
                         >
                           {isImporting && <Spinner className="h-3.5 w-3.5" />}
-                          {isImported ? 'Re-import' : 'Import'}
+                          {isImported ? 'Reimportar' : 'Importar'}
                         </Button>
                       </div>
                     </div>
@@ -229,12 +229,12 @@ export function ProductImporterPage() {
         </div>
 
         <div>
-          <h2 className="mb-2 text-sm font-semibold text-surface-700">Recently imported</h2>
+          <h2 className="mb-2 text-sm font-semibold text-surface-700">Importados recientemente</h2>
           <Panel className="divide-y divide-surface-100">
             {recentImports.length === 0 ? (
               <div className="p-4">
                 <p className="text-xs text-surface-400">
-                  Products you import this session will show up here.
+                  Los productos que importes en esta sesión aparecerán aquí.
                 </p>
               </div>
             ) : (
@@ -256,7 +256,7 @@ export function ProductImporterPage() {
                     to={`/products/${item.id}`}
                     className="shrink-0 text-xs font-medium text-accent-600 hover:text-accent-700"
                   >
-                    Edit
+                    Editar
                   </Link>
                 </div>
               ))

@@ -50,7 +50,7 @@ export function PricingRulesPage() {
       const global = rulesData.find((r) => r.category_id === null);
       setGlobalMargin(global ? String(global.margin_percent) : '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load pricing rules');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los márgenes');
     } finally {
       setLoading(false);
     }
@@ -70,16 +70,16 @@ export function PricingRulesPage() {
     e.preventDefault();
     const value = Number(globalMargin);
     if (Number.isNaN(value) || value < 0) {
-      push('Enter a valid non-negative margin percentage.', 'error');
+      push('Escribe un porcentaje de margen válido (0 o más).', 'error');
       return;
     }
     setSavingGlobal(true);
     try {
       const rule = await upsertPricingRule(null, value);
       setRules((prev) => [rule, ...prev.filter((r) => r.category_id !== null)]);
-      push('Global default margin saved.', 'success');
+      push('Margen global guardado.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to save global margin', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo guardar el margen global', 'error');
     } finally {
       setSavingGlobal(false);
     }
@@ -89,11 +89,11 @@ export function PricingRulesPage() {
     e.preventDefault();
     const value = Number(newMargin);
     if (!newCategoryId) {
-      push('Choose a category first.', 'error');
+      push('Elige primero una categoría.', 'error');
       return;
     }
     if (Number.isNaN(value) || value < 0) {
-      push('Enter a valid non-negative margin percentage.', 'error');
+      push('Escribe un porcentaje de margen válido (0 o más).', 'error');
       return;
     }
     setSavingNew(true);
@@ -102,9 +102,9 @@ export function PricingRulesPage() {
       setRules((prev) => [rule, ...prev.filter((r) => r.id !== rule.id)]);
       setNewCategoryId('');
       setNewMargin('');
-      push('Category override saved.', 'success');
+      push('Margen de categoría guardado.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to save override', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo guardar el margen', 'error');
     } finally {
       setSavingNew(false);
     }
@@ -114,7 +114,7 @@ export function PricingRulesPage() {
     const raw = editing[rule.id];
     const value = Number(raw);
     if (Number.isNaN(value) || value < 0) {
-      push('Enter a valid non-negative margin percentage.', 'error');
+      push('Escribe un porcentaje de margen válido (0 o más).', 'error');
       return;
     }
     setSavingRow(rule.id);
@@ -126,9 +126,9 @@ export function PricingRulesPage() {
         delete next[rule.id];
         return next;
       });
-      push('Override updated.', 'success');
+      push('Margen actualizado.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to update override', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo actualizar el margen', 'error');
     } finally {
       setSavingRow(null);
     }
@@ -139,9 +139,9 @@ export function PricingRulesPage() {
     try {
       await deletePricingRule(rule.id);
       setRules((prev) => prev.filter((r) => r.id !== rule.id));
-      push('Override removed — falling back to the global default.', 'success');
+      push('Margen quitado: se usará el margen global.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to remove override', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo quitar la configuración', 'error');
     } finally {
       setDeletingId(null);
     }
@@ -150,8 +150,8 @@ export function PricingRulesPage() {
   return (
     <div>
       <PageHeader
-        title="Pricing Rules"
-        description="Set the global profit margin and per-category overrides used to compute sale prices on import."
+        title="Márgenes de precio"
+        description="Define el margen de ganancia global y por categoría con el que se calculan los precios al importar."
       />
 
       {error && (
@@ -163,16 +163,16 @@ export function PricingRulesPage() {
       {loading ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading pricing rules…</span>
+          <span className="text-sm">Cargando márgenes…</span>
         </div>
       ) : (
         <div className="space-y-6">
           <Panel className="p-5">
-            <h2 className="mb-3 text-sm font-semibold text-surface-800">Global default margin</h2>
+            <h2 className="mb-3 text-sm font-semibold text-surface-800">Margen global</h2>
             <form onSubmit={handleSaveGlobal} className="flex items-end gap-3">
               <div className="w-40">
                 <label className="mb-1 block text-xs font-medium text-surface-600">
-                  Margin (%)
+                  Margen (%)
                 </label>
                 <Input
                   type="number"
@@ -186,25 +186,25 @@ export function PricingRulesPage() {
               </div>
               <Button type="submit" disabled={savingGlobal}>
                 {savingGlobal && <Spinner className="h-3.5 w-3.5" />}
-                Save global margin
+                Guardar margen global
               </Button>
             </form>
             <p className="mt-2 text-xs text-surface-400">
-              Applies to any category without its own override below.
+              Se aplica a toda categoría sin margen propio abajo.
             </p>
           </Panel>
 
           <Panel className="p-5">
-            <h2 className="mb-3 text-sm font-semibold text-surface-800">Category overrides</h2>
+            <h2 className="mb-3 text-sm font-semibold text-surface-800">Márgenes por categoría</h2>
 
             <form onSubmit={handleAddOverride} className="mb-4 flex flex-wrap items-end gap-3">
               <div className="min-w-[14rem] flex-1">
-                <label className="mb-1 block text-xs font-medium text-surface-600">Category</label>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Categoría</label>
                 <Select
                   value={newCategoryId}
                   onChange={(e) => setNewCategoryId(e.target.value)}
                 >
-                  <option value="">Select a category…</option>
+                  <option value="">Elige una categoría…</option>
                   {availableCategories.map((c) => (
                     <option key={c.id} value={c.id}>
                       {categoryNameById.get(c.id)}
@@ -214,7 +214,7 @@ export function PricingRulesPage() {
               </div>
               <div className="w-32">
                 <label className="mb-1 block text-xs font-medium text-surface-600">
-                  Margin (%)
+                  Margen (%)
                 </label>
                 <Input
                   type="number"
@@ -227,22 +227,22 @@ export function PricingRulesPage() {
               </div>
               <Button type="submit" variant="secondary" disabled={savingNew}>
                 {savingNew && <Spinner className="h-3.5 w-3.5" />}
-                Add override
+                Agregar margen
               </Button>
             </form>
 
             {overrides.length === 0 ? (
               <EmptyState
-                title="No category overrides yet"
-                hint="All categories use the global default margin."
+                title="Aún no hay márgenes por categoría"
+                hint="Todas las categorías usan el margen global."
               />
             ) : (
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b border-surface-200 text-left text-xs text-surface-500">
-                    <th className="py-2 font-medium">Category</th>
-                    <th className="py-2 font-medium">Margin (%)</th>
-                    <th className="py-2 font-medium text-right">Actions</th>
+                    <th className="py-2 font-medium">Categoría</th>
+                    <th className="py-2 font-medium">Margen (%)</th>
+                    <th className="py-2 font-medium text-right">Acciones</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
@@ -253,7 +253,7 @@ export function PricingRulesPage() {
                       <tr key={rule.id}>
                         <td className="py-2 text-surface-800">
                           {(rule.category_id && categoryNameById.get(rule.category_id)) ||
-                            'Unknown category'}
+                            'Categoría desconocida'}
                         </td>
                         <td className="py-2">
                           <Input
@@ -276,7 +276,7 @@ export function PricingRulesPage() {
                               onClick={() => handleUpdateOverride(rule)}
                             >
                               {savingRow === rule.id && <Spinner className="h-3 w-3" />}
-                              Save
+                              Guardar
                             </Button>
                             <Button
                               size="sm"
@@ -285,7 +285,7 @@ export function PricingRulesPage() {
                               onClick={() => handleDelete(rule)}
                             >
                               {deletingId === rule.id && <Spinner className="h-3 w-3" />}
-                              Remove
+                              Quitar
                             </Button>
                           </div>
                         </td>

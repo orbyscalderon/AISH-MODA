@@ -66,7 +66,7 @@ export function DashboardPage() {
       const data = await fetchDashboardSummary(days);
       setSummary(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load dashboard summary');
+      setError(err instanceof Error ? err.message : 'No se pudo cargar el resumen');
     } finally {
       setLoading(false);
     }
@@ -79,8 +79,8 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        title="Dashboard"
-        description="Sales performance across the store."
+        title="Resumen"
+        description="Rendimiento de ventas de la tienda."
         actions={
           <div className="w-36">
             <Select value={days} onChange={(e) => setDays(Number(e.target.value))}>
@@ -103,22 +103,22 @@ export function DashboardPage() {
       {loading && !summary ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading dashboard…</span>
+          <span className="text-sm">Cargando resumen…</span>
         </div>
       ) : !summary ? (
-        <EmptyState title="No data available" />
+        <EmptyState title="Sin datos" />
       ) : (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <StatTile label="Total revenue" value={formatMoney(summary.total_revenue)} />
-            <StatTile label="Total orders" value={String(summary.total_orders)} />
-            <StatTile label="Average order value" value={formatMoney(summary.average_order_value)} />
+            <StatTile label="Ingresos totales" value={formatMoney(summary.total_revenue)} />
+            <StatTile label="Pedidos totales" value={String(summary.total_orders)} />
+            <StatTile label="Ticket promedio" value={formatMoney(summary.average_order_value)} />
           </div>
 
           <Panel className="p-5">
-            <h2 className="mb-3 text-sm font-semibold text-surface-800">Revenue by day</h2>
+            <h2 className="mb-3 text-sm font-semibold text-surface-800">Ingresos por día</h2>
             {summary.revenue_by_day.length === 0 ? (
-              <EmptyState title="No revenue in this range" />
+              <EmptyState title="Sin ingresos en este periodo" />
             ) : (
               <>
                 <RevenueChart data={summary.revenue_by_day} />
@@ -126,9 +126,9 @@ export function DashboardPage() {
                   <table className="w-full text-xs">
                     <thead className="sticky top-0 bg-white text-left text-surface-400">
                       <tr>
-                        <th className="py-1.5 font-medium">Date</th>
-                        <th className="py-1.5 font-medium text-right">Orders</th>
-                        <th className="py-1.5 font-medium text-right">Revenue</th>
+                        <th className="py-1.5 font-medium">Fecha</th>
+                        <th className="py-1.5 font-medium text-right">Pedidos</th>
+                        <th className="py-1.5 font-medium text-right">Ingresos</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-surface-100">
@@ -150,17 +150,17 @@ export function DashboardPage() {
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Panel className="p-5">
-              <h2 className="mb-3 text-sm font-semibold text-surface-800">Top products</h2>
+              <h2 className="mb-3 text-sm font-semibold text-surface-800">Productos más vendidos</h2>
               {summary.top_products.length === 0 ? (
-                <EmptyState title="No product sales in this range" />
+                <EmptyState title="Sin ventas de productos en este periodo" />
               ) : (
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-surface-400">
                     <tr>
                       <th className="py-1.5 font-medium">#</th>
-                      <th className="py-1.5 font-medium">Product</th>
-                      <th className="py-1.5 font-medium text-right">Units</th>
-                      <th className="py-1.5 font-medium text-right">Revenue</th>
+                      <th className="py-1.5 font-medium">Producto</th>
+                      <th className="py-1.5 font-medium text-right">Unidades</th>
+                      <th className="py-1.5 font-medium text-right">Ingresos</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-100">
@@ -180,15 +180,15 @@ export function DashboardPage() {
             </Panel>
 
             <Panel className="p-5">
-              <h2 className="mb-3 text-sm font-semibold text-surface-800">Revenue by category</h2>
+              <h2 className="mb-3 text-sm font-semibold text-surface-800">Ingresos por categoría</h2>
               {summary.revenue_by_category.length === 0 ? (
-                <EmptyState title="No category sales in this range" />
+                <EmptyState title="Sin ventas por categoría en este periodo" />
               ) : (
                 <table className="w-full text-sm">
                   <thead className="text-left text-xs text-surface-400">
                     <tr>
-                      <th className="py-1.5 font-medium">Category</th>
-                      <th className="py-1.5 font-medium text-right">Revenue</th>
+                      <th className="py-1.5 font-medium">Categoría</th>
+                      <th className="py-1.5 font-medium text-right">Ingresos</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-surface-100">

@@ -94,7 +94,7 @@ export function CouponsPage() {
       const data = await fetchCoupons();
       setCoupons(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load coupons');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los cupones');
     } finally {
       setLoading(false);
     }
@@ -124,16 +124,16 @@ export function CouponsPage() {
 
   const handleSave = async () => {
     if (!form.code.trim() && creatingNew) {
-      push('Enter a coupon code.', 'error');
+      push('Escribe un código de cupón.', 'error');
       return;
     }
     const discountValue = Number(form.discount_value);
     if (Number.isNaN(discountValue) || discountValue <= 0) {
-      push('Enter a valid discount value greater than 0.', 'error');
+      push('Escribe un descuento válido mayor que 0.', 'error');
       return;
     }
     if (form.max_uses.trim() && (!Number.isInteger(Number(form.max_uses)) || Number(form.max_uses) < 1)) {
-      push('Max uses must be a whole number of 1 or more.', 'error');
+      push('Los usos máximos deben ser un número entero de 1 o más.', 'error');
       return;
     }
 
@@ -150,7 +150,7 @@ export function CouponsPage() {
           is_active: form.is_active,
         });
         setCoupons((prev) => [created, ...prev]);
-        push(`Coupon ${created.code} created.`, 'success');
+        push(`Cupón ${created.code} creado.`, 'success');
       } else if (editing) {
         const updated = await updateCoupon(editing.id, {
           discount_type: form.discount_type,
@@ -161,11 +161,11 @@ export function CouponsPage() {
           is_active: form.is_active,
         });
         setCoupons((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-        push(`Coupon ${updated.code} updated.`, 'success');
+        push(`Cupón ${updated.code} actualizado.`, 'success');
       }
       closeModal();
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to save coupon', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo guardar el cupón', 'error');
     } finally {
       setSaving(false);
     }
@@ -176,9 +176,9 @@ export function CouponsPage() {
     try {
       const updated = await updateCoupon(coupon.id, { is_active: !coupon.is_active });
       setCoupons((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-      push(`Coupon ${updated.code} ${updated.is_active ? 'activated' : 'deactivated'}.`, 'success');
+      push(`Cupón ${updated.code} ${updated.is_active ? 'activado' : 'desactivado'}.`, 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to update coupon', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo actualizar el cupón', 'error');
     } finally {
       setTogglingId(null);
     }
@@ -189,9 +189,9 @@ export function CouponsPage() {
     try {
       await deleteCoupon(coupon.id);
       setCoupons((prev) => prev.filter((c) => c.id !== coupon.id));
-      push(`Coupon ${coupon.code} deleted.`, 'success');
+      push(`Cupón ${coupon.code} eliminado.`, 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to delete coupon', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo eliminar el cupón', 'error');
     } finally {
       setDeletingId(null);
     }
@@ -200,11 +200,11 @@ export function CouponsPage() {
   return (
     <div>
       <PageHeader
-        title="Coupons"
-        description="Create and manage discount coupons customers can redeem at checkout."
+        title="Cupones"
+        description="Crea y administra cupones de descuento que los clientes usan al pagar."
         actions={
           <Button size="sm" onClick={openCreate}>
-            New coupon
+            Nuevo cupón
           </Button>
         }
       />
@@ -218,23 +218,23 @@ export function CouponsPage() {
       {loading ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading coupons…</span>
+          <span className="text-sm">Cargando cupones…</span>
         </div>
       ) : coupons.length === 0 ? (
-        <EmptyState title="No coupons yet" hint="Create one to get started." />
+        <EmptyState title="Aún no hay cupones" hint="Crea uno para empezar." />
       ) : (
         <Panel className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-surface-50 text-left text-xs text-surface-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Code</th>
-                  <th className="px-4 py-2 font-medium">Discount</th>
-                  <th className="px-4 py-2 font-medium">Min order</th>
-                  <th className="px-4 py-2 font-medium">Uses</th>
-                  <th className="px-4 py-2 font-medium">Expires</th>
-                  <th className="px-4 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2 font-medium text-right">Actions</th>
+                  <th className="px-4 py-2 font-medium">Código</th>
+                  <th className="px-4 py-2 font-medium">Descuento</th>
+                  <th className="px-4 py-2 font-medium">Pedido mínimo</th>
+                  <th className="px-4 py-2 font-medium">Usos</th>
+                  <th className="px-4 py-2 font-medium">Vence</th>
+                  <th className="px-4 py-2 font-medium">Estado</th>
+                  <th className="px-4 py-2 font-medium text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
@@ -261,14 +261,14 @@ export function CouponsPage() {
                       >
                         <Badge tone={coupon.is_active ? 'success' : 'neutral'}>
                           {togglingId === coupon.id && <Spinner className="h-2.5 w-2.5" />}
-                          {coupon.is_active ? 'Active' : 'Inactive'}
+                          {coupon.is_active ? 'Activo' : 'Inactivo'}
                         </Badge>
                       </button>
                     </td>
                     <td className="px-4 py-2 text-right">
                       <div className="inline-flex gap-2">
                         <Button size="sm" variant="secondary" onClick={() => openEdit(coupon)}>
-                          Edit
+                          Editar
                         </Button>
                         <Button
                           size="sm"
@@ -277,7 +277,7 @@ export function CouponsPage() {
                           onClick={() => handleDelete(coupon)}
                         >
                           {deletingId === coupon.id && <Spinner className="h-3 w-3" />}
-                          Delete
+                          Eliminar
                         </Button>
                       </div>
                     </td>
@@ -291,23 +291,23 @@ export function CouponsPage() {
 
       {isOpen && (
         <Modal
-          title={creatingNew ? 'New coupon' : `Edit ${editing?.code}`}
+          title={creatingNew ? 'Nuevo cupón' : `Editar ${editing?.code}`}
           onClose={closeModal}
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={closeModal} disabled={saving}>
-                Cancel
+                Cancelar
               </Button>
               <Button onClick={handleSave} disabled={saving}>
                 {saving && <Spinner className="h-3.5 w-3.5" />}
-                {creatingNew ? 'Create coupon' : 'Save changes'}
+                {creatingNew ? 'Crear cupón' : 'Guardar cambios'}
               </Button>
             </div>
           }
         >
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-surface-600">Code</label>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Código</label>
               <Input
                 value={form.code}
                 onChange={(e) => setForm((f) => ({ ...f, code: e.target.value }))}
@@ -316,22 +316,22 @@ export function CouponsPage() {
               />
               {creatingNew && (
                 <p className="mt-1 text-xs text-surface-400">
-                  Will be stored uppercase regardless of what you type here.
+                  Se guarda en mayúsculas sin importar cómo lo escribas.
                 </p>
               )}
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-medium text-surface-600">Type</label>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Tipo</label>
                 <Select
                   value={form.discount_type}
                   onChange={(e) =>
                     setForm((f) => ({ ...f, discount_type: e.target.value as DiscountType }))
                   }
                 >
-                  <option value="percent">Percent (%)</option>
-                  <option value="fixed">Fixed amount ($)</option>
+                  <option value="percent">Porcentaje (%)</option>
+                  <option value="fixed">Monto fijo ($)</option>
                 </Select>
               </div>
               <div>
@@ -352,7 +352,7 @@ export function CouponsPage() {
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium text-surface-600">
-                  Min order amount
+                  Monto mínimo del pedido
                 </label>
                 <Input
                   type="number"
@@ -360,25 +360,25 @@ export function CouponsPage() {
                   step="0.01"
                   value={form.min_order_amount}
                   onChange={(e) => setForm((f) => ({ ...f, min_order_amount: e.target.value }))}
-                  placeholder="Optional"
+                  placeholder="Opcional"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-medium text-surface-600">Max uses</label>
+                <label className="mb-1 block text-xs font-medium text-surface-600">Usos máximos</label>
                 <Input
                   type="number"
                   min={1}
                   step="1"
                   value={form.max_uses}
                   onChange={(e) => setForm((f) => ({ ...f, max_uses: e.target.value }))}
-                  placeholder="Unlimited"
+                  placeholder="Ilimitado"
                 />
               </div>
             </div>
 
             <div>
               <label className="mb-1 block text-xs font-medium text-surface-600">
-                Expiration date
+                Fecha de vencimiento
               </label>
               <Input
                 type="datetime-local"
@@ -394,7 +394,7 @@ export function CouponsPage() {
                 checked={form.is_active}
                 onChange={(e) => setForm((f) => ({ ...f, is_active: e.target.checked }))}
               />
-              Active
+              Activo
             </label>
           </div>
         </Modal>

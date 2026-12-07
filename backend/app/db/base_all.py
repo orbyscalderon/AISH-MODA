@@ -11,6 +11,7 @@ from app.models.coupon import Coupon
 from app.models.cart import Cart, CartItem
 from app.models.review import Review
 from app.models.wishlist import WishlistItem
+from app.models.newsletter import NewsletterSubscriber
 
 __all__ = [
     "Base",
@@ -29,4 +30,5 @@ __all__ = [
     "CartItem",
     "Review",
     "WishlistItem",
+    "NewsletterSubscriber",
 ]

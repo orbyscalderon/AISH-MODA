@@ -3,19 +3,20 @@ import { useAuth } from '@/context/AuthContext';
 import { AishWordmark } from './AishLogo';
 
 const navItems = [
-  { to: '/', label: 'Product Importer', icon: '📥', end: true },
-  { to: '/dashboard', label: 'Dashboard', icon: '📊' },
-  { to: '/products', label: 'Products', icon: '🏷️' },
-  { to: '/categories', label: 'Categories', icon: '🗂️' },
-  { to: '/pricing', label: 'Pricing Rules', icon: '💲' },
-  { to: '/coupons', label: 'Coupons', icon: '🎟️' },
-  { to: '/api-health', label: 'API Health', icon: '📡' },
+  { to: '/', label: 'Importar productos', icon: '📥', end: true },
+  { to: '/dashboard', label: 'Resumen', icon: '📊' },
+  { to: '/products', label: 'Productos', icon: '🏷️' },
+  { to: '/categories', label: 'Categorías', icon: '🗂️' },
+  { to: '/pricing', label: 'Márgenes de precio', icon: '💲' },
+  { to: '/coupons', label: 'Cupones', icon: '🎟️' },
+  { to: '/api-health', label: 'Estado de APIs', icon: '📡' },
   { to: '/fulfillment', label: 'Compras pendientes', icon: '🛒' },
-  { to: '/orders', label: 'Orders', icon: '📦' },
+  { to: '/orders', label: 'Pedidos', icon: '📦' },
   { to: '/customers', label: 'Clientes', icon: '👥' },
   { to: '/reviews', label: 'Reseñas', icon: '⭐' },
-  { to: '/credentials', label: 'Credentials', icon: '🔑' },
-  { to: '/audit-log', label: 'Audit Log', icon: '📝' },
+  { to: '/newsletter', label: 'Boletín', icon: '✉️' },
+  { to: '/credentials', label: 'Credenciales', icon: '🔑' },
+  { to: '/audit-log', label: 'Bitácora', icon: '📝' },
   { to: '/security', label: 'Seguridad', icon: '🔐' },
 ];
 
@@ -27,7 +28,7 @@ export function Layout() {
       <aside className="flex w-60 shrink-0 flex-col border-r border-surface-200 bg-white">
         <div className="flex h-14 flex-col items-start justify-center gap-0.5 border-b border-surface-200 px-4">
           <AishWordmark className="h-7 w-auto" />
-          <p className="text-xxs uppercase tracking-wide text-surface-400">Admin backoffice</p>
+          <p className="text-xxs uppercase tracking-wide text-surface-400">Panel de administración</p>
         </div>
 
         <nav className="flex-1 space-y-0.5 px-2 py-3">
@@ -58,7 +59,7 @@ export function Layout() {
             onClick={logout}
             className="w-full rounded-md px-3 py-2 text-left text-sm font-medium text-surface-600 hover:bg-surface-100 hover:text-surface-900"
           >
-            Sign out
+            Cerrar sesión
           </button>
         </div>
       </aside>

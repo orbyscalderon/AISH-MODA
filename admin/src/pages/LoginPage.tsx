@@ -24,7 +24,7 @@ export function LoginPage() {
     try {
       await login(email, password, needsTotp ? totpCode : undefined);
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Login failed';
+      const message = err instanceof Error ? err.message : 'No se pudo iniciar sesión';
       if (message === TWO_FACTOR_REQUIRED_DETAIL) {
         // First pass (no code yet): just reveal the field, no need to alarm the user.
         // Second pass (code already sent): the backend returns this same detail for a wrong
@@ -48,7 +48,7 @@ export function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 text-center">
           <AishBadge className="mx-auto mb-3 h-20 w-20 rounded-2xl shadow-sm" />
-          <p className="text-sm text-surface-500">Admin backoffice sign in</p>
+          <p className="text-sm text-surface-500">Acceso al panel de administración</p>
         </div>
 
         <form
@@ -57,7 +57,7 @@ export function LoginPage() {
         >
           <div>
             <label htmlFor="email" className="mb-1 block text-xs font-medium text-surface-600">
-              Email
+              Correo
             </label>
             <Input
               id="email"
@@ -67,12 +67,12 @@ export function LoginPage() {
               disabled={needsTotp}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@aishmoda.com"
+              placeholder="tu@aishmoda.com"
             />
           </div>
           <div>
             <label htmlFor="password" className="mb-1 block text-xs font-medium text-surface-600">
-              Password
+              Contraseña
             </label>
             <Input
               id="password"
@@ -115,7 +115,7 @@ export function LoginPage() {
 
           <Button type="submit" className="w-full" disabled={submitting}>
             {submitting && <Spinner />}
-            {needsTotp ? 'Verify and sign in' : 'Sign in'}
+            {needsTotp ? 'Verificar e ingresar' : 'Ingresar'}
           </Button>
 
           {needsTotp && (
@@ -128,13 +128,13 @@ export function LoginPage() {
               }}
               className="w-full text-center text-xs text-surface-400 hover:text-surface-600"
             >
-              Back to email and password
+              Volver a correo y contraseña
             </button>
           )}
         </form>
 
         <p className="mt-4 text-center text-xs text-surface-400">
-          Admin accounts are provisioned via the backend CLI. Contact an engineer if you need
+          Las cuentas de administrador se crean desde la consola del backend. Pide acceso al equipo técnico si lo
           access.
         </p>
       </div>

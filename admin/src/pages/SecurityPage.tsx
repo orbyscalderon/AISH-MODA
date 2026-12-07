@@ -23,7 +23,7 @@ export function SecurityPage() {
       setEnableCode('');
       push('Secreto generado. Guárdalo en tu app de autenticación antes de continuar.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to generate 2FA secret', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo generar el secreto 2FA', 'error');
     } finally {
       setGenerating(false);
     }
@@ -32,7 +32,7 @@ export function SecurityPage() {
   const handleEnable = async (e: FormEvent) => {
     e.preventDefault();
     if (!enableCode.trim()) {
-      push('Enter the 6-digit code from your authenticator app.', 'error');
+      push('Escribe el código de 6 dígitos de tu app autenticadora.', 'error');
       return;
     }
     setEnabling(true);
@@ -42,7 +42,7 @@ export function SecurityPage() {
       setSecretInfo(null);
       setEnableCode('');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to enable 2FA', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo activar 2FA', 'error');
     } finally {
       setEnabling(false);
     }
@@ -51,7 +51,7 @@ export function SecurityPage() {
   const handleDisable = async (e: FormEvent) => {
     e.preventDefault();
     if (!disableCode.trim()) {
-      push('Enter the 6-digit code from your authenticator app.', 'error');
+      push('Escribe el código de 6 dígitos de tu app autenticadora.', 'error');
       return;
     }
     setDisabling(true);
@@ -60,7 +60,7 @@ export function SecurityPage() {
       push('2FA desactivado.', 'success');
       setDisableCode('');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to disable 2FA', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo desactivar 2FA', 'error');
     } finally {
       setDisabling(false);
     }

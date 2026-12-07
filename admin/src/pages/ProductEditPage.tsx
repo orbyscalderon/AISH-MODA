@@ -24,6 +24,7 @@ import type {
   ReviewOut,
   VariantUpdatePayload,
 } from '@/types';
+import { PRODUCT_STATUS_LABEL } from '@/lib/statusLabels';
 
 const STATUSES: ProductStatus[] = ['active', 'inactive', 'out_of_stock'];
 
@@ -130,7 +131,7 @@ export function ProductEditPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setError(err instanceof Error ? err.message : 'Failed to load product');
+        setError(err instanceof Error ? err.message : 'No se pudo cargar el producto');
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -152,7 +153,7 @@ export function ProductEditPage() {
       })
       .catch((err) => {
         if (cancelled) return;
-        setReviewsError(err instanceof Error ? err.message : 'Failed to load reviews');
+        setReviewsError(err instanceof Error ? err.message : 'No se pudieron cargar las reseñas');
       })
       .finally(() => {
         if (!cancelled) setReviewsLoading(false);
@@ -167,9 +168,9 @@ export function ProductEditPage() {
     try {
       await deleteReview(review.id);
       setReviews((prev) => prev.filter((r) => r.id !== review.id));
-      push('Review deleted.', 'success');
+      push('Reseña eliminada.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to delete review', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo eliminar la reseña', 'error');
     } finally {
       setDeletingReviewId(null);
     }
@@ -189,7 +190,7 @@ export function ProductEditPage() {
   const handleSaveTop = async () => {
     if (!product || !topDraft) return;
     if (!topDraft.title.trim()) {
-      push('Title cannot be empty.', 'error');
+      push('El título no puede estar vacío.', 'error');
       return;
     }
     const patch: ProductUpdatePayload = {};
@@ -211,9 +212,9 @@ export function ProductEditPage() {
       const updated = await updateProduct(product.id, patch);
       setProduct(updated);
       setTopDraft(topDraftFrom(updated));
-      push('Product details saved.', 'success');
+      push('Detalles del producto guardados.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to save product', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo guardar el producto', 'error');
     } finally {
       setSavingTop(false);
     }
@@ -247,12 +248,12 @@ export function ProductEditPage() {
 
     const priceValue = Number(draft.sale_price);
     if (draft.sale_price.trim() === '' || Number.isNaN(priceValue) || priceValue < 0) {
-      push('Enter a valid non-negative sale price.', 'error');
+      push('Escribe un precio de venta válido (0 o más).', 'error');
       return;
     }
     const stockValue = Number(draft.stock);
     if (draft.stock.trim() === '' || !Number.isInteger(stockValue) || stockValue < 0) {
-      push('Enter a valid non-negative whole number for stock.', 'error');
+      push('Escribe un stock válido (número entero, 0 o más).', 'error');
       return;
     }
 
@@ -279,9 +280,9 @@ export function ProductEditPage() {
       if (updatedVariant) {
         setVariantDrafts((prev) => ({ ...prev, [variant.id]: variantDraftFrom(updatedVariant) }));
       }
-      push(`Variant ${variant.sku} updated.`, 'success');
+      push(`Variante ${variant.sku} actualizada.`, 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to save variant', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo guardar la variante', 'error');
     } finally {
       setSavingVariantId(null);
     }
@@ -291,7 +292,7 @@ export function ProductEditPage() {
     return (
       <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
         <Spinner className="h-5 w-5" />
-        <span className="text-sm">Loading product…</span>
+        <span className="text-sm">Cargando producto…</span>
       </div>
     );
   }
@@ -300,10 +301,10 @@ export function ProductEditPage() {
     return (
       <div>
         <div className="mb-4">
-          <ErrorBanner message={error || 'Product not found.'} />
+          <ErrorBanner message={error || 'Producto no encontrado.'} />
         </div>
         <Button variant="secondary" onClick={() => navigate('/products')}>
-          Back to products
+          Volver a productos
         </Button>
       </div>
     );
@@ -316,7 +317,7 @@ export function ProductEditPage() {
         description={`${product.source} · ${product.external_id}`}
         actions={
           <>
-            <Badge tone={statusTone[product.status]}>{product.status.replace('_', ' ')}</Badge>
+            <Badge tone={statusTone[product.status]}>{PRODUCT_STATUS_LABEL[product.status]}</Badge>
             <Link
               to="/products"
               className="text-sm font-medium text-surface-500 hover:text-surface-800"
@@ -328,40 +329,40 @@ export function ProductEditPage() {
       />
 
       <Panel className="mb-6 p-5">
-        <h2 className="mb-3 text-sm font-semibold text-surface-800">Product details</h2>
+        <h2 className="mb-3 text-sm font-semibold text-surface-800">Detalles del producto</h2>
         <div className="space-y-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-surface-600">Title</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Título</label>
             <Input
               value={topDraft.title}
               onChange={(e) => setTopDraft({ ...topDraft, title: e.target.value })}
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-surface-600">Description</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Descripción</label>
             <Textarea
               rows={4}
               value={topDraft.description}
               onChange={(e) => setTopDraft({ ...topDraft, description: e.target.value })}
-              placeholder="No description"
+              placeholder="Sin descripción"
             />
           </div>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-surface-600">Brand</label>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Marca</label>
               <Input
                 value={topDraft.brand}
                 onChange={(e) => setTopDraft({ ...topDraft, brand: e.target.value })}
-                placeholder="Unbranded"
+                placeholder="Sin marca"
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-surface-600">Category</label>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Categoría</label>
               <Select
                 value={topDraft.category_id}
                 onChange={(e) => setTopDraft({ ...topDraft, category_id: e.target.value })}
               >
-                <option value="">No category</option>
+                <option value="">Sin categoría</option>
                 {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {'— '.repeat(c.depth)}
@@ -371,7 +372,7 @@ export function ProductEditPage() {
               </Select>
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-surface-600">Status</label>
+              <label className="mb-1 block text-xs font-medium text-surface-600">Estado</label>
               <Select
                 value={topDraft.status}
                 onChange={(e) =>
@@ -380,7 +381,7 @@ export function ProductEditPage() {
               >
                 {STATUSES.map((s) => (
                   <option key={s} value={s}>
-                    {s.replace('_', ' ')}
+                    {PRODUCT_STATUS_LABEL[s]}
                   </option>
                 ))}
               </Select>
@@ -389,7 +390,7 @@ export function ProductEditPage() {
           <div className="flex justify-end">
             <Button disabled={!topDirty || savingTop} onClick={handleSaveTop}>
               {savingTop && <Spinner className="h-3.5 w-3.5" />}
-              Save product details
+              Guardar detalles
             </Button>
           </div>
         </div>
@@ -402,22 +403,22 @@ export function ProductEditPage() {
           </h2>
         </div>
         {product.variants.length === 0 ? (
-          <p className="p-5 text-sm text-surface-500">This product has no variants.</p>
+          <p className="p-5 text-sm text-surface-500">Este producto no tiene variantes.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-surface-50 text-left text-xs text-surface-500">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Image</th>
+                  <th className="px-3 py-2 font-medium">Imagen</th>
                   <th className="px-3 py-2 font-medium">SKU</th>
-                  <th className="px-3 py-2 font-medium">Size</th>
+                  <th className="px-3 py-2 font-medium">Talla</th>
                   <th className="px-3 py-2 font-medium">Color</th>
-                  <th className="px-3 py-2 font-medium">Shade</th>
-                  <th className="px-3 py-2 font-medium">Price</th>
+                  <th className="px-3 py-2 font-medium">Tono</th>
+                  <th className="px-3 py-2 font-medium">Precio</th>
                   <th className="px-3 py-2 font-medium">Stock</th>
                   <th className="px-3 py-2 font-medium">Image URL</th>
-                  <th className="px-3 py-2 font-medium">Gallery URLs</th>
-                  <th className="px-3 py-2 font-medium text-right">Actions</th>
+                  <th className="px-3 py-2 font-medium">URLs de la galería</th>
+                  <th className="px-3 py-2 font-medium text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
@@ -501,7 +502,7 @@ export function ProductEditPage() {
                           onChange={(e) =>
                             setVariantField(variant.id, 'image_urls', e.target.value)
                           }
-                          placeholder={'One URL per line…'}
+                          placeholder={'Una URL por línea…'}
                         />
                       </td>
                       <td className="px-3 py-2 text-right">
@@ -512,7 +513,7 @@ export function ProductEditPage() {
                           onClick={() => handleSaveVariant(variant)}
                         >
                           {savingVariantId === variant.id && <Spinner className="h-3 w-3" />}
-                          Save
+                          Guardar
                         </Button>
                       </td>
                     </tr>
@@ -531,14 +532,14 @@ export function ProductEditPage() {
         {reviewsLoading ? (
           <div className="flex items-center gap-2 py-8 justify-center text-surface-500">
             <Spinner className="h-4 w-4" />
-            <span className="text-sm">Loading reviews…</span>
+            <span className="text-sm">Cargando reseñas…</span>
           </div>
         ) : reviewsError ? (
           <div className="p-5">
             <ErrorBanner message={reviewsError} />
           </div>
         ) : reviews.length === 0 ? (
-          <p className="p-5 text-sm text-surface-500">This product has no reviews.</p>
+          <p className="p-5 text-sm text-surface-500">Este producto no tiene reseñas.</p>
         ) : (
           <div className="divide-y divide-surface-100">
             {reviews.map((review) => (

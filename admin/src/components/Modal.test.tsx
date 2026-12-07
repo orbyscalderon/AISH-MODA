@@ -33,7 +33,7 @@ describe('Modal', () => {
       </Modal>,
     );
 
-    await user.click(screen.getByLabelText('Close'));
+    await user.click(screen.getByLabelText('Cerrar'));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

@@ -23,7 +23,7 @@ export function ToastViewport() {
           <button
             onClick={() => dismiss(toast.id)}
             className="shrink-0 text-white/70 hover:text-white"
-            aria-label="Dismiss"
+            aria-label="Descartar"
           >
             ✕
           </button>

@@ -1,5 +1,6 @@
 import { apiDownload, apiRequest, apiUploadFile } from './client';
 import type {
+  NewsletterSubscriber,
   AdminReview,
   Customer,
   FulfillmentQueueItem,
@@ -273,4 +274,8 @@ export function fetchReviews(maxRating?: number): Promise<AdminReview[]> {
   return apiRequest<AdminReview[]>('/admin/reviews', {
     query: maxRating !== undefined ? { max_rating: maxRating } : {},
   });
+}
+
+export function fetchNewsletterSubscribers(): Promise<NewsletterSubscriber[]> {
+  return apiRequest<NewsletterSubscriber[]>('/admin/newsletter');
 }

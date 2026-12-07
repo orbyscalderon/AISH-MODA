@@ -22,6 +22,7 @@ STATIC_ENTRIES = [
     ("/login", "monthly", "0.3"),
     ("/register", "monthly", "0.3"),
     ("/shipping", "monthly", "0.4"),
+    ("/size-guide", "monthly", "0.4"),
     ("/returns", "monthly", "0.4"),
     ("/faq", "monthly", "0.4"),
     ("/contact", "yearly", "0.3"),

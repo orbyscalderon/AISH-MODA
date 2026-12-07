@@ -41,7 +41,7 @@ export function ApiHealthPage() {
       setLogs(data);
       setLastUpdated(new Date());
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load API logs');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar los registros');
     } finally {
       setLoading(false);
     }
@@ -69,9 +69,9 @@ export function ApiHealthPage() {
     setSyncingProducts(true);
     try {
       const res = await triggerProductSync();
-      push(res.message || 'Catalog sync queued.', 'success');
+      push(res.message || 'Sincronización de catálogo en cola.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to queue catalog sync', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo lanzar la sincronización de catálogo', 'error');
     } finally {
       setSyncingProducts(false);
     }
@@ -81,9 +81,9 @@ export function ApiHealthPage() {
     setSyncingStock(true);
     try {
       const res = await triggerStockSync();
-      push(res.message || 'Stock sync queued.', 'success');
+      push(res.message || 'Sincronización de stock en cola.', 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to queue stock sync', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo lanzar la sincronización de stock', 'error');
     } finally {
       setSyncingStock(false);
     }
@@ -92,8 +92,8 @@ export function ApiHealthPage() {
   return (
     <div>
       <PageHeader
-        title="API Health Monitor"
-        description="Live log of every call made to external provider APIs (search, import, stock sync, fulfillment)."
+        title="Estado de APIs"
+        description="Registro en vivo de cada llamada a las APIs de proveedores (búsqueda, importación, stock, despacho)."
         actions={
           <>
             <label className="flex items-center gap-1.5 text-xs text-surface-500">
@@ -103,18 +103,18 @@ export function ApiHealthPage() {
                 onChange={(e) => setAutoRefresh(e.target.checked)}
                 className="h-3.5 w-3.5 rounded border-surface-300"
               />
-              Auto-refresh (15s)
+              Actualizar cada 15 s
             </label>
             <Button size="sm" variant="secondary" onClick={() => load()} disabled={loading}>
               {loading && <Spinner className="h-3.5 w-3.5" />}
-              Refresh
+              Actualizar
             </Button>
           </>
         }
       />
 
       <Panel className="mb-4 flex flex-wrap items-center gap-3 p-4">
-        <p className="text-xs font-medium text-surface-600">Manual sync</p>
+        <p className="text-xs font-medium text-surface-600">Sincronización manual</p>
         <Button size="sm" variant="secondary" onClick={handleSyncProducts} disabled={syncingProducts}>
           {syncingProducts && <Spinner className="h-3.5 w-3.5" />}
           Sincronizar catálogo ahora
@@ -124,15 +124,15 @@ export function ApiHealthPage() {
           Sincronizar stock ahora
         </Button>
         <p className="text-xs text-surface-400">
-          Queues an immediate background task instead of waiting for the scheduled run.
+          Lanza la tarea en segundo plano ahora, sin esperar a la ejecución programada.
         </p>
       </Panel>
 
       <Panel className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <div className="w-44">
-          <label className="mb-1 block text-xs font-medium text-surface-600">Provider</label>
+          <label className="mb-1 block text-xs font-medium text-surface-600">Proveedor</label>
           <Select value={provider} onChange={(e) => setProvider(e.target.value)}>
-            <option value="">All providers</option>
+            <option value="">Todos los proveedores</option>
             {PROVIDERS.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -141,10 +141,10 @@ export function ApiHealthPage() {
           </Select>
         </div>
         <div className="w-40">
-          <label className="mb-1 block text-xs font-medium text-surface-600">Status</label>
+          <label className="mb-1 block text-xs font-medium text-surface-600">Estado</label>
           <Select value={status} onChange={(e) => setStatus(e.target.value as ApiLogStatus | '')}>
-            <option value="">All statuses</option>
-            <option value="success">Success</option>
+            <option value="">Todos los estados</option>
+            <option value="success">Éxito</option>
             <option value="error">Error</option>
           </Select>
         </div>
@@ -163,20 +163,20 @@ export function ApiHealthPage() {
       {loading && logs.length === 0 ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading logs…</span>
+          <span className="text-sm">Cargando registros…</span>
         </div>
       ) : logs.length === 0 ? (
-        <EmptyState title="No log entries" hint="Try clearing the filters, or check back after a sync." />
+        <EmptyState title="Sin registros" hint="Prueba a quitar los filtros o vuelve después de una sincronización." />
       ) : (
         <Panel className="overflow-hidden">
           <table className="w-full text-sm">
             <thead className="bg-surface-50 text-left text-xs text-surface-500">
               <tr>
-                <th className="px-4 py-2 font-medium">Time</th>
-                <th className="px-4 py-2 font-medium">Provider</th>
-                <th className="px-4 py-2 font-medium">Action</th>
-                <th className="px-4 py-2 font-medium">Status</th>
-                <th className="px-4 py-2 font-medium">Message</th>
+                <th className="px-4 py-2 font-medium">Hora</th>
+                <th className="px-4 py-2 font-medium">Proveedor</th>
+                <th className="px-4 py-2 font-medium">Acción</th>
+                <th className="px-4 py-2 font-medium">Estado</th>
+                <th className="px-4 py-2 font-medium">Mensaje</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-surface-100">

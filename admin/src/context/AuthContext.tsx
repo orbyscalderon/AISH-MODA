@@ -69,7 +69,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setToken(res.access_token);
       await loadMe();
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'Login failed';
+      const message = err instanceof Error ? err.message : 'No se pudo iniciar sesión';
       setError(message);
       throw err;
     }

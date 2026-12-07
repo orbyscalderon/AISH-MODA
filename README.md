@@ -100,6 +100,7 @@ Cada conector (AliExpress, Amazon, Shein/eBay vía RapidAPI) puede configurarse 
 Además de importar productos desde los proveedores, el panel permite:
 - **Editar productos/variantes ya importados**: `PATCH /api/v1/admin/products/{id}` (título, descripción, marca, categoría, estado) y `PATCH /api/v1/admin/products/{id}/variants/{id}` (precio, stock, talla/color/tono, imagen).
 - **Gestionar categorías a mano**: `POST/PATCH/DELETE /api/v1/admin/categories`, además del árbol que se auto-genera al importar. Borrar una categoría que aún tiene subcategorías, productos o una regla de precio devuelve 409 en vez de romper la base.
+- **Llenar el catálogo de una vez**: `backend/scripts/import_catalog.py` busca en Shein (Otapi Shein vía RapidAPI) varias palabras clave por categoría (vestidos, blusas, pantalones, conjuntos, labiales, maquillaje, bolsos, joyería), trae el detalle completo de cada producto (galería, tallas, colores) y lo guarda en su categoría con el mismo cálculo de precio que el importador del panel. Los productos que ya existen se actualizan, no se duplican. Desde `backend/`: `.venv/Scripts/python.exe -m scripts.import_catalog --dry-run` para ver qué importaría, y sin `--dry-run` para importar (`--per-keyword 6` por defecto). La lista de palabras clave está en `CATALOG_PLAN`, dentro del mismo archivo. Requiere que `RAPIDAPI_KEY` tenga una suscripción activa a Otapi Shein.
 
 ## Variaciones de Amazon
 
@@ -159,7 +160,7 @@ Solo AliExpress tiene compra automática por API. Todo lo demás (Shein, eBay, A
 ## Seguridad: rate limiting, 2FA, headers, auditoría
 
 - **Rate limiting**: `/api/v1/auth/login` (10/min), `/api/v1/auth/register` (5/min) y `/api/v1/auth/forgot-password` + `/reset-password` (5/min c/u) están limitados por IP vía `slowapi` (`app/core/rate_limit.py`). El backend de almacenamiento es `RATE_LIMIT_STORAGE_URI` — por defecto `memory://` (funciona sin Redis, pero el límite es por proceso); en producción con varios workers, apuntarlo a Redis (ej. `redis://redis:6379/1`, separado del broker de Celery) para que el límite se respete entre todos. La IP real se lee de `CF-Connecting-IP` cuando la app está detrás de Cloudflare (`get_client_ip` en `rate_limit.py`), con fallback a `X-Forwarded-For` y luego a la conexión directa.
-- **2FA (TOTP) para admins**: opcional, no forzado — `POST /api/v1/auth/2fa/setup` genera un secreto (cifrado en DB), `POST /2fa/enable` lo confirma con un código real de la app autenticadora, `POST /2fa/disable` lo desactiva. Una vez activo, `POST /auth/login` exige un `totp_code` adicional (form field) para esa cuenta — las cuentas normales del frontend no se ven afectadas, esto solo aplica a `is_admin=true`.
+- **2FA (TOTP) para admins**: opcional por defecto; con `REQUIRE_ADMIN_2FA=true`, un admin sin 2FA solo puede entrar a la página Seguridad del panel (para activarlo) y `/admin/*` responde 403 hasta que lo haga — `POST /api/v1/auth/2fa/setup` genera un secreto (cifrado en DB), `POST /2fa/enable` lo confirma con un código real de la app autenticadora, `POST /2fa/disable` lo desactiva. Una vez activo, `POST /auth/login` exige un `totp_code` adicional (form field) para esa cuenta — las cuentas normales del frontend no se ven afectadas, esto solo aplica a `is_admin=true`.
 - **Headers de seguridad**: el backend agrega `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y `Strict-Transport-Security` a toda respuesta (`app/main.py`); `frontend/public/_headers` y `admin/public/_headers` (formato Cloudflare Pages) agregan además una Content-Security-Policy — la del frontend permite el dominio de Stripe Checkout y de GA4/Meta Pixel, la del admin es más restrictiva al no necesitar ninguno de los dos.
 - **Auditoría de acciones de admin**: cambios de precio/producto/categoría/credenciales/pedidos/cupones quedan registrados en `admin_audit_logs` (quién, qué, cuándo — nunca el valor de un secreto, solo que cambió), consultable vía `GET /api/v1/admin/audit-logs`.
 
@@ -185,6 +186,8 @@ Solo AliExpress tiene compra automática por API. Todo lo demás (Shein, eBay, A
 - **Aviso de cookies**: GA4 y Meta Pixel solo se cargan si el visitante acepta (el aviso solo aparece si alguno de los dos está configurado); "Preferencias de cookies" en el pie de página lo vuelve a abrir.
 - **SEO**: cada página fija su `<title>` y meta description; las categorías tienen URL propia (`/category/<slug>`, incluidas en el sitemap) en vez de `/?category=`.
 - Moderación de reseñas en el panel (`/reviews`, `GET /admin/reviews?max_rating=`).
+- **Guía de tallas** en `/size-guide`, enlazada desde el pie de página y junto al selector de talla del producto. Las medidas son orientativas y conviene ajustarlas a los proveedores reales.
+- **Boletín**: el formulario del pie de página guarda el correo en `newsletter_subscribers` (`POST /api/v1/newsletter`, 5/min por IP, con campo trampa contra bots, y siempre responde lo mismo para no revelar quién está suscrito). En el panel, **Boletín** lista los suscriptores y descarga un CSV para importarlo en Mailchimp, Klaviyo u otra herramienta de email marketing.
 
 ## Monitoreo y backups
 

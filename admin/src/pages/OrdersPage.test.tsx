@@ -59,18 +59,18 @@ describe('OrdersPage', () => {
 
     renderOrdersPage();
 
-    expect(screen.getByText('Loading orders…')).toBeInTheDocument();
+    expect(screen.getByText('Cargando pedidos…')).toBeInTheDocument();
 
     resolveFn([]);
-    await waitFor(() => expect(screen.queryByText('Loading orders…')).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText('Cargando pedidos…')).not.toBeInTheDocument());
   });
 
   it('shows an empty state when there are no orders', async () => {
     fetchOrdersMock.mockResolvedValueOnce([]);
     renderOrdersPage();
 
-    expect(await screen.findByText('No orders found')).toBeInTheDocument();
-    expect(screen.getByText('Try a different status filter.')).toBeInTheDocument();
+    expect(await screen.findByText('No se encontraron pedidos')).toBeInTheDocument();
+    expect(screen.getByText('Prueba con otro filtro de estado.')).toBeInTheDocument();
   });
 
   it('renders a table row per order once loaded', async () => {
@@ -124,7 +124,7 @@ describe('OrdersPage', () => {
     await user.click(screen.getByText('#order-33'));
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Order #order-33')).toBeInTheDocument();
+    expect(within(dialog).getByText('Pedido #order-33')).toBeInTheDocument();
   });
 
   it('formats decimal money fields (sent as strings by the backend) without throwing', async () => {

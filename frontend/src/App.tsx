@@ -24,6 +24,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { AccountPage } from './pages/AccountPage'
 import { OrderLookupPage } from './pages/OrderLookupPage'
 import { ShippingPolicyPage } from './pages/ShippingPolicyPage'
+import { SizeGuidePage } from './pages/SizeGuidePage'
 import { ReturnsPolicyPage } from './pages/ReturnsPolicyPage'
 import { FaqPage } from './pages/FaqPage'
 import { ContactPage } from './pages/ContactPage'
@@ -63,6 +64,7 @@ function App() {
           <Route path="/terms" element={<TermsPage />} />
           <Route path="/privacy" element={<PrivacyPage />} />
           <Route path="/shipping" element={<ShippingPolicyPage />} />
+          <Route path="/size-guide" element={<SizeGuidePage />} />
           <Route path="/returns" element={<ReturnsPolicyPage />} />
           <Route path="/faq" element={<FaqPage />} />
           <Route path="/contact" element={<ContactPage />} />

@@ -31,8 +31,8 @@ describe('Button', () => {
 
 describe('Badge', () => {
   it('renders its children', () => {
-    render(<Badge tone="success">Active</Badge>);
-    expect(screen.getByText('Active')).toBeInTheDocument();
+    render(<Badge tone="success">Activo</Badge>);
+    expect(screen.getByText('Activo')).toBeInTheDocument();
   });
 });
 

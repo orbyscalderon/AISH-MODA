@@ -342,7 +342,10 @@ export function ProductDetail() {
 
             {attrOptions.size.length > 0 && (
               <div>
-                <p className="label">Talla</p>
+                <div className="flex items-center justify-between">
+                  <p className="label">Talla</p>
+                  <Link to="/size-guide" className="text-xs text-blush-600 underline">Guía de tallas</Link>
+                </div>
                 <div className="flex flex-wrap gap-2">
                   {attrOptions.size.map((s) => (
                     <button

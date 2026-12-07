@@ -89,6 +89,8 @@ class Settings(BaseSettings):
     # Shipped orders are moved to `delivered` automatically after this many
     # days without any change. 0 disables it (only the admin marks delivered).
     AUTO_DELIVER_AFTER_DAYS: int = 0
+    # When true, admins without 2FA enabled can only reach /auth/2fa/* (to turn it on), not /admin/*.
+    REQUIRE_ADMIN_2FA: bool = False
 
     # Error monitoring (https://sentry.io). Unset = disabled.
     SENTRY_DSN: str | None = None

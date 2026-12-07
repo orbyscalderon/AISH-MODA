@@ -47,7 +47,7 @@ export function AuditLogPage() {
       });
       setLogs(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load audit logs');
+      setError(err instanceof Error ? err.message : 'No se pudo cargar la bitácora');
     } finally {
       setLoading(false);
     }
@@ -60,21 +60,21 @@ export function AuditLogPage() {
   return (
     <div>
       <PageHeader
-        title="Audit Log"
-        description="History of admin actions across the backoffice."
+        title="Bitácora"
+        description="Historial de acciones de los administradores."
         actions={
           <Button size="sm" variant="secondary" onClick={load} disabled={loading}>
             {loading && <Spinner className="h-3.5 w-3.5" />}
-            Refresh
+            Actualizar
           </Button>
         }
       />
 
       <Panel className="mb-4 flex flex-wrap items-end gap-3 p-4">
         <div className="w-56">
-          <label className="mb-1 block text-xs font-medium text-surface-600">Action</label>
+          <label className="mb-1 block text-xs font-medium text-surface-600">Acción</label>
           <Select value={action} onChange={(e) => setAction(e.target.value)}>
-            <option value="">All actions</option>
+            <option value="">Todas las acciones</option>
             {KNOWN_ACTIONS.map((a) => (
               <option key={a} value={a}>
                 {a}
@@ -87,7 +87,7 @@ export function AuditLogPage() {
           <Input
             value={adminId}
             onChange={(e) => setAdminId(e.target.value)}
-            placeholder="Filter by admin UUID"
+            placeholder="Filtrar por UUID del administrador"
           />
         </div>
         <p className="ml-auto text-xs text-surface-400">{logs.length} entries</p>
@@ -102,21 +102,21 @@ export function AuditLogPage() {
       {loading && logs.length === 0 ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading audit log…</span>
+          <span className="text-sm">Cargando bitácora…</span>
         </div>
       ) : logs.length === 0 ? (
-        <EmptyState title="No audit log entries" hint="Try clearing the filters." />
+        <EmptyState title="Sin entradas en la bitácora" hint="Prueba a quitar los filtros." />
       ) : (
         <Panel className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-surface-50 text-left text-xs text-surface-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Time</th>
-                  <th className="px-4 py-2 font-medium">Admin</th>
-                  <th className="px-4 py-2 font-medium">Action</th>
-                  <th className="px-4 py-2 font-medium">Entity</th>
-                  <th className="px-4 py-2 font-medium">Details</th>
+                  <th className="px-4 py-2 font-medium">Hora</th>
+                  <th className="px-4 py-2 font-medium">Administrador</th>
+                  <th className="px-4 py-2 font-medium">Acción</th>
+                  <th className="px-4 py-2 font-medium">Entidad</th>
+                  <th className="px-4 py-2 font-medium">Detalles</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">

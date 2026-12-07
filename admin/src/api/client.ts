@@ -104,7 +104,7 @@ export async function apiRequest<T>(
   if (res.status === 401) {
     clearToken();
     window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
-    throw new ApiRequestError(401, 'Session expired. Please sign in again.');
+    throw new ApiRequestError(401, 'Tu sesión expiró. Vuelve a iniciar sesión.');
   }
 
   if (!res.ok) {
@@ -134,7 +134,7 @@ export async function apiDownload(
   if (res.status === 401) {
     clearToken();
     window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
-    throw new ApiRequestError(401, 'Session expired. Please sign in again.');
+    throw new ApiRequestError(401, 'Tu sesión expiró. Vuelve a iniciar sesión.');
   }
   if (!res.ok) {
     const message = await extractErrorMessage(res);
@@ -162,7 +162,7 @@ export async function apiUploadFile<T>(path: string, file: File): Promise<T> {
   if (res.status === 401) {
     clearToken();
     window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
-    throw new ApiRequestError(401, 'Session expired. Please sign in again.');
+    throw new ApiRequestError(401, 'Tu sesión expiró. Vuelve a iniciar sesión.');
   }
   if (!res.ok) {
     const message = await extractErrorMessage(res);

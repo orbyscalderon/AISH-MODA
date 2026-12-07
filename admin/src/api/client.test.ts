@@ -70,7 +70,7 @@ describe('apiRequest', () => {
     const handler = vi.fn();
     window.addEventListener(AUTH_EXPIRED_EVENT, handler);
 
-    await expect(apiRequest('/secure')).rejects.toThrow('Session expired. Please sign in again.');
+    await expect(apiRequest('/secure')).rejects.toThrow('Tu sesión expiró. Vuelve a iniciar sesión.');
     expect(getToken()).toBeNull();
     expect(handler).toHaveBeenCalledTimes(1);
 

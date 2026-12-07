@@ -52,7 +52,7 @@ export function CredentialsPage() {
       const data = await fetchCredentials();
       setCredentials(data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load credentials');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar las credenciales');
     } finally {
       setLoading(false);
     }
@@ -78,7 +78,7 @@ export function CredentialsPage() {
     const fields = CREDENTIAL_FIELDS[editingProvider];
     const filled = fields.every((f) => formValues[f.key]?.trim());
     if (!filled) {
-      push('Fill in all fields before saving.', 'error');
+      push('Completa todos los campos antes de guardar.', 'error');
       return;
     }
     setSaving(true);
@@ -91,10 +91,10 @@ export function CredentialsPage() {
         updated,
         ...prev.filter((c) => c.provider !== updated.provider),
       ]);
-      push(`Credentials saved for ${editingProvider}.`, 'success');
+      push(`Credenciales guardadas para ${editingProvider}.`, 'success');
       closeForm();
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to save credentials', 'error');
+      push(err instanceof Error ? err.message : 'No se pudieron guardar las credenciales', 'error');
     } finally {
       setSaving(false);
     }
@@ -105,9 +105,9 @@ export function CredentialsPage() {
     try {
       await deleteCredential(provider);
       setCredentials((prev) => prev.filter((c) => c.provider !== provider));
-      push(`Override removed — ${provider} will use .env configuration.`, 'success');
+      push(`Configuración quitada: ${provider} usará el .env.`, 'success');
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to remove override', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo quitar la configuración', 'error');
     } finally {
       setDeletingProvider(null);
     }
@@ -116,8 +116,8 @@ export function CredentialsPage() {
   return (
     <div>
       <PageHeader
-        title="Credentials"
-        description="Store encrypted provider API credentials in the database, overriding the backend's .env defaults without a restart."
+        title="Credenciales"
+        description="Guarda cifradas las credenciales de los proveedores en la base de datos; tienen prioridad sobre el .env y no requieren reiniciar."
       />
 
       {error && (
@@ -129,7 +129,7 @@ export function CredentialsPage() {
       {loading ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading credentials…</span>
+          <span className="text-sm">Cargando credenciales…</span>
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -141,14 +141,14 @@ export function CredentialsPage() {
                 <div className="mb-3 flex items-center justify-between">
                   <p className="text-sm font-semibold text-surface-900">{p.label}</p>
                   <Badge tone={isConfigured ? 'success' : 'neutral'}>
-                    {isConfigured ? 'DB override' : '.env default'}
+                    {isConfigured ? 'Guardado en BD' : '.env default'}
                   </Badge>
                 </div>
 
                 <p className="mb-3 text-xs text-surface-500">
                   {isConfigured && record
-                    ? `Configured via database. Last updated ${formatDate(record.updated_at)}.`
-                    : 'Using credentials from the backend .env file. No database override stored.'}
+                    ? `Configurado en la base de datos. Última actualización: ${formatDate(record.updated_at)}.`
+                    : 'Usa las credenciales del archivo .env del backend. No hay nada guardado en la base de datos.'}
                 </p>
 
                 <div className="mb-3 space-y-1">
@@ -164,7 +164,7 @@ export function CredentialsPage() {
 
                 <div className="flex gap-2">
                   <Button size="sm" variant="secondary" onClick={() => openForm(p.value)}>
-                    {isConfigured ? 'Replace credentials' : 'Add credentials'}
+                    {isConfigured ? 'Reemplazar credenciales' : 'Agregar credenciales'}
                   </Button>
                   {isConfigured && (
                     <Button
@@ -174,7 +174,7 @@ export function CredentialsPage() {
                       onClick={() => handleDelete(p.value)}
                     >
                       {deletingProvider === p.value && <Spinner className="h-3 w-3" />}
-                      Remove
+                      Quitar
                     </Button>
                   )}
                 </div>
@@ -191,18 +191,18 @@ export function CredentialsPage() {
           footer={
             <div className="flex justify-end gap-2">
               <Button variant="secondary" onClick={closeForm} disabled={saving}>
-                Cancel
+                Cancelar
               </Button>
               <Button onClick={handleSave} disabled={saving}>
                 {saving && <Spinner className="h-3.5 w-3.5" />}
-                Save credentials
+                Guardar credenciales
               </Button>
             </div>
           }
         >
           <div className="space-y-3">
             <p className="text-xs text-surface-500">
-              Values are encrypted at rest and never displayed once saved. Enter new values below
+              Los valores se guardan cifrados y no se vuelven a mostrar. Escribe los nuevos valores abajo
               to {credentialByProvider.get(editingProvider)?.is_active ? 'replace the current' : 'set an'} override.
             </p>
             {CREDENTIAL_FIELDS[editingProvider].map((f) => (
@@ -220,7 +220,7 @@ export function CredentialsPage() {
                   placeholder={
                     credentialByProvider.get(editingProvider)?.is_active
                       ? '•••• configured'
-                      : `Enter ${f.label.toLowerCase()}`
+                      : `Escribe ${f.label.toLowerCase()}`
                   }
                 />
               </div>

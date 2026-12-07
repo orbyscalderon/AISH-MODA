@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_admin
+from app.api.deps import get_current_admin, require_admin_2fa
 from app.connectors.registry import get_connector
 from app.core.celery_app import celery_app
 from app.db.session import get_db
@@ -22,12 +22,14 @@ from app.models.api_sync_log import ApiSyncLog
 from app.models.audit_log import AdminAuditLog
 from app.models.category import Category, category_tree_options
 from app.models.coupon import Coupon
+from app.models.newsletter import NewsletterSubscriber
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.pricing_rule import PricingRule
 from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
 from app.models.review import Review
 from app.models.user import User
 from app.schemas.admin import (
+    NewsletterSubscriberOut,
     AdminOrderUpdateIn,
     AdminRefundIn,
     AdminReviewOut,
@@ -69,7 +71,7 @@ from app.services.fulfillment import apply_dispatch_result, dispatch_order_item,
 from app.services.payments import StripeNotConfigured, refund_payment_intent
 
 logger = logging.getLogger(__name__)
-router = APIRouter(dependencies=[Depends(get_current_admin)])
+router = APIRouter(dependencies=[Depends(require_admin_2fa)])
 
 
 @router.get("/search", response_model=list[SearchResultOut])
@@ -1234,3 +1236,13 @@ async def list_reviews(
         )
         for review, title, user in rows
     ]
+
+
+@router.get("/newsletter", response_model=list[NewsletterSubscriberOut])
+async def list_newsletter_subscribers(
+    db: AsyncSession = Depends(get_db), active_only: bool = True
+) -> list[NewsletterSubscriber]:
+    stmt = select(NewsletterSubscriber).order_by(NewsletterSubscriber.created_at.desc())
+    if active_only:
+        stmt = stmt.where(NewsletterSubscriber.is_active.is_(True))
+    return list((await db.scalars(stmt)).all())

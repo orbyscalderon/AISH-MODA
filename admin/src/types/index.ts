@@ -432,3 +432,11 @@ export interface AdminReview {
   comment: string | null;
   created_at: string;
 }
+
+export interface NewsletterSubscriber {
+  id: string;
+  email: string;
+  source: string | null;
+  is_active: boolean;
+  created_at: string;
+}

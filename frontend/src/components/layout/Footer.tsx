@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom'
 import { analyticsConfigured, resetConsent } from '../../lib/consent'
 import { AishWordmark } from '../brand/AishLogo'
+import { NewsletterSignup } from './NewsletterSignup'
 
 export function Footer() {
   return (
     <footer className="mt-24 border-t border-ink-100 bg-white">
+      <NewsletterSignup />
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-4 lg:px-8">
         <div>
           <AishWordmark className="h-8 w-auto" />
@@ -54,6 +56,9 @@ export function Footer() {
             </li>
             <li>
               <Link to="/returns" className="hover:text-blush-600">Cambios y devoluciones</Link>
+            </li>
+            <li>
+              <Link to="/size-guide" className="hover:text-blush-600">Guía de tallas</Link>
             </li>
             <li>
               <Link to="/faq" className="hover:text-blush-600">Preguntas frecuentes</Link>

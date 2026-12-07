@@ -21,6 +21,7 @@ import { SecurityPage } from '@/pages/SecurityPage';
 import { FulfillmentQueuePage } from '@/pages/FulfillmentQueuePage';
 import { CustomersPage } from '@/pages/CustomersPage';
 import { ReviewsPage } from '@/pages/ReviewsPage';
+import { NewsletterPage } from '@/pages/NewsletterPage';
 
 export default function App() {
   return (
@@ -51,6 +52,7 @@ export default function App() {
             <Route path="/fulfillment" element={<FulfillmentQueuePage />} />
             <Route path="/customers" element={<CustomersPage />} />
             <Route path="/reviews" element={<ReviewsPage />} />
+            <Route path="/newsletter" element={<NewsletterPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

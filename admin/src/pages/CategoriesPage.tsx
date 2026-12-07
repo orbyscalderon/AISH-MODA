@@ -56,7 +56,7 @@ export function CategoriesPage() {
       setCategories(data);
       setDrafts({});
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load categories');
+      setError(err instanceof Error ? err.message : 'No se pudieron cargar las categorías');
     } finally {
       setLoading(false);
     }
@@ -88,7 +88,7 @@ export function CategoriesPage() {
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) {
-      push('Enter a category name.', 'error');
+      push('Escribe un nombre de categoría.', 'error');
       return;
     }
     setCreating(true);
@@ -96,10 +96,10 @@ export function CategoriesPage() {
       await createCategory({ name: newName.trim(), parent_id: newParentId || null });
       setNewName('');
       setNewParentId('');
-      push('Category created.', 'success');
+      push('Categoría creada.', 'success');
       await load();
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to create category', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo crear la categoría', 'error');
     } finally {
       setCreating(false);
     }
@@ -108,7 +108,7 @@ export function CategoriesPage() {
   const handleSave = async (row: CategoryRow) => {
     const draft = draftFor(row);
     if (!draft.name.trim()) {
-      push('Category name cannot be empty.', 'error');
+      push('El nombre no puede estar vacío.', 'error');
       return;
     }
     const patch: { name?: string; parent_id?: string | null } = {};
@@ -123,7 +123,7 @@ export function CategoriesPage() {
       push(`"${draft.name.trim()}" updated.`, 'success');
       await load();
     } catch (err) {
-      push(err instanceof Error ? err.message : 'Failed to update category', 'error');
+      push(err instanceof Error ? err.message : 'No se pudo actualizar la categoría', 'error');
     } finally {
       setSavingId(null);
     }
@@ -138,11 +138,11 @@ export function CategoriesPage() {
     } catch (err) {
       if (err instanceof ApiRequestError && err.status === 409) {
         push(
-          `Cannot delete "${row.name}" — it's still in use (subcategories, products, or a pricing rule).`,
+          `No se puede eliminar "${row.name}": todavía se usa (subcategorías, productos o un margen).`,
           'error',
         );
       } else {
-        push(err instanceof Error ? err.message : 'Failed to delete category', 'error');
+        push(err instanceof Error ? err.message : 'No se pudo eliminar la categoría', 'error');
       }
     } finally {
       setDeletingId(null);
@@ -152,33 +152,33 @@ export function CategoriesPage() {
   return (
     <div>
       <PageHeader
-        title="Categories"
-        description="Manage the category tree used to organize products and pricing rules."
+        title="Categorías"
+        description="Administra el árbol de categorías que organiza productos y márgenes."
         actions={
           <Button size="sm" variant="secondary" onClick={load} disabled={loading}>
             {loading && <Spinner className="h-3.5 w-3.5" />}
-            Refresh
+            Actualizar
           </Button>
         }
       />
 
       <Panel className="mb-6 p-5">
-        <h2 className="mb-3 text-sm font-semibold text-surface-800">New category</h2>
+        <h2 className="mb-3 text-sm font-semibold text-surface-800">Nueva categoría</h2>
         <form onSubmit={handleCreate} className="flex flex-wrap items-end gap-3">
           <div className="min-w-[14rem] flex-1">
-            <label className="mb-1 block text-xs font-medium text-surface-600">Name</label>
+            <label className="mb-1 block text-xs font-medium text-surface-600">Nombre</label>
             <Input
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="e.g. Skincare"
+              placeholder="ej. Cuidado de la piel"
             />
           </div>
           <div className="min-w-[14rem] flex-1">
             <label className="mb-1 block text-xs font-medium text-surface-600">
-              Parent category
+              Categoría padre
             </label>
             <Select value={newParentId} onChange={(e) => setNewParentId(e.target.value)}>
-              <option value="">No parent (top-level)</option>
+              <option value="">Sin padre (principal)</option>
               {rows.map((r) => (
                 <option key={r.id} value={r.id}>
                   {'— '.repeat(r.depth)}
@@ -189,7 +189,7 @@ export function CategoriesPage() {
           </div>
           <Button type="submit" disabled={creating}>
             {creating && <Spinner className="h-3.5 w-3.5" />}
-            Add category
+            Agregar categoría
           </Button>
         </form>
       </Panel>
@@ -203,20 +203,20 @@ export function CategoriesPage() {
       {loading ? (
         <div className="flex items-center gap-2 py-10 justify-center text-surface-500">
           <Spinner className="h-5 w-5" />
-          <span className="text-sm">Loading categories…</span>
+          <span className="text-sm">Cargando categorías…</span>
         </div>
       ) : rows.length === 0 ? (
-        <EmptyState title="No categories yet" hint="Create one above to get started." />
+        <EmptyState title="Aún no hay categorías" hint="Crea una arriba para empezar." />
       ) : (
         <Panel className="overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-surface-50 text-left text-xs text-surface-500">
                 <tr>
-                  <th className="px-4 py-2 font-medium">Name</th>
+                  <th className="px-4 py-2 font-medium">Nombre</th>
                   <th className="px-4 py-2 font-medium">Slug</th>
-                  <th className="px-4 py-2 font-medium">Parent</th>
-                  <th className="px-4 py-2 font-medium text-right">Actions</th>
+                  <th className="px-4 py-2 font-medium">Padre</th>
+                  <th className="px-4 py-2 font-medium text-right">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-surface-100">
@@ -242,7 +242,7 @@ export function CategoriesPage() {
                           value={draft.parent_id}
                           onChange={(e) => setDraftField(row, 'parent_id', e.target.value)}
                         >
-                          <option value="">No parent (top-level)</option>
+                          <option value="">Sin padre (principal)</option>
                           {options.map((o) => (
                             <option key={o.id} value={o.id}>
                               {'— '.repeat(o.depth)}
@@ -260,7 +260,7 @@ export function CategoriesPage() {
                             onClick={() => handleSave(row)}
                           >
                             {savingId === row.id && <Spinner className="h-3 w-3" />}
-                            Save
+                            Guardar
                           </Button>
                           <Button
                             size="sm"
@@ -269,7 +269,7 @@ export function CategoriesPage() {
                             onClick={() => handleDelete(row)}
                           >
                             {deletingId === row.id && <Spinner className="h-3 w-3" />}
-                            Delete
+                            Eliminar
                           </Button>
                         </div>
                       </td>

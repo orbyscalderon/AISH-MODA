@@ -34,7 +34,7 @@ export function Modal({
           <button
             onClick={onClose}
             className="rounded p-1 text-surface-400 hover:bg-surface-100 hover:text-surface-700"
-            aria-label="Close"
+            aria-label="Cerrar"
           >
             ✕
           </button>

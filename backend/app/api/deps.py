@@ -4,6 +4,7 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.security import decode_access_token
 from app.db.session import get_db
 from app.models.user import User
@@ -35,6 +36,17 @@ async def get_current_user(
 async def get_current_admin(user: User = Depends(get_current_user)) -> User:
     if not user.is_admin:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin privileges required")
+    return user
+
+
+ADMIN_2FA_REQUIRED_DETAIL = "Activa la verificación en dos pasos (2FA) en Seguridad para usar el panel."
+
+
+async def require_admin_2fa(user: User = Depends(get_current_admin)) -> User:
+    """Guards /admin/* when REQUIRE_ADMIN_2FA is on. The /auth/2fa/* endpoints
+    only use get_current_admin, so an admin can still turn 2FA on."""
+    if get_settings().REQUIRE_ADMIN_2FA and not user.totp_enabled:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=ADMIN_2FA_REQUIRED_DETAIL)
     return user
 
 

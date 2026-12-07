@@ -28,8 +28,8 @@ describe('LoginPage', () => {
 
   it('renders email and password fields without a TOTP field initially', () => {
     renderLoginPage();
-    expect(screen.getByLabelText('Email')).toBeInTheDocument();
-    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+    expect(screen.getByLabelText('Correo')).toBeInTheDocument();
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument();
     expect(screen.queryByLabelText(/código de autenticación/i)).not.toBeInTheDocument();
   });
 
@@ -38,9 +38,9 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderLoginPage();
 
-    await user.type(screen.getByLabelText('Email'), 'admin@aish.com');
-    await user.type(screen.getByLabelText('Password'), 'pw123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('Correo'), 'admin@aish.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'pw123456');
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 
     expect(await screen.findByLabelText(/código de autenticación/i)).toBeInTheDocument();
     expect(screen.queryByText('Código incorrecto. Inténtalo de nuevo.')).not.toBeInTheDocument();
@@ -52,13 +52,13 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderLoginPage();
 
-    await user.type(screen.getByLabelText('Email'), 'admin@aish.com');
-    await user.type(screen.getByLabelText('Password'), 'pw123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('Correo'), 'admin@aish.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'pw123456');
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }));
     await screen.findByLabelText(/código de autenticación/i);
 
     await user.type(screen.getByLabelText(/código de autenticación/i), '000000');
-    await user.click(screen.getByRole('button', { name: 'Verify and sign in' }));
+    await user.click(screen.getByRole('button', { name: 'Verificar e ingresar' }));
 
     expect(await screen.findByText('Código incorrecto. Inténtalo de nuevo.')).toBeInTheDocument();
   });
@@ -68,9 +68,9 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderLoginPage();
 
-    await user.type(screen.getByLabelText('Email'), 'admin@aish.com');
-    await user.type(screen.getByLabelText('Password'), 'wrong');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('Correo'), 'admin@aish.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'wrong');
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 
     expect(await screen.findByText('Invalid credentials')).toBeInTheDocument();
   });
@@ -80,15 +80,15 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderLoginPage();
 
-    await user.type(screen.getByLabelText('Email'), 'admin@aish.com');
-    await user.type(screen.getByLabelText('Password'), 'pw123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('Correo'), 'admin@aish.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'pw123456');
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }));
     await screen.findByLabelText(/código de autenticación/i);
 
-    await user.click(screen.getByRole('button', { name: 'Back to email and password' }));
+    await user.click(screen.getByRole('button', { name: 'Volver a correo y contraseña' }));
 
     expect(screen.queryByLabelText(/código de autenticación/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ingresar' })).toBeInTheDocument();
   });
 
   it('calls login with email and password (no TOTP) on the first submit', async () => {
@@ -96,9 +96,9 @@ describe('LoginPage', () => {
     const user = userEvent.setup();
     renderLoginPage();
 
-    await user.type(screen.getByLabelText('Email'), 'admin@aish.com');
-    await user.type(screen.getByLabelText('Password'), 'pw123456');
-    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+    await user.type(screen.getByLabelText('Correo'), 'admin@aish.com');
+    await user.type(screen.getByLabelText('Contraseña'), 'pw123456');
+    await user.click(screen.getByRole('button', { name: 'Ingresar' }));
 
     await waitFor(() =>
       expect(loginMock).toHaveBeenCalledWith('admin@aish.com', 'pw123456', undefined),

@@ -371,6 +371,15 @@ export async function sendContactMessage(payload: {
   }
 }
 
+export async function subscribeNewsletter(email: string, website?: string): Promise<{ message: string }> {
+  try {
+    const { data } = await api.post<{ message: string }>('/newsletter', { email, website, source: 'footer' })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
 // ---------- Reviews ----------
 
 export async function fetchProductReviews(productId: number | string): Promise<ProductReviewsResponse> {

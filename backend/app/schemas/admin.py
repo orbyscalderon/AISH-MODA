@@ -276,3 +276,13 @@ class AdminReviewOut(BaseModel):
     rating: int
     comment: str | None
     created_at: datetime
+
+
+class NewsletterSubscriberOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    source: str | None
+    is_active: bool
+    created_at: datetime

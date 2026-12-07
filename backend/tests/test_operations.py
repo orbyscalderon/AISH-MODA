@@ -389,3 +389,26 @@ async def test_auto_deliver_marks_old_shipments_delivered(client):
     async with client.session_factory() as session:
         assert (await session.get(Order, uuid.UUID(old_id))).status == OrderStatus.delivered
         assert (await session.get(Order, uuid.UUID(recent_id))).status == OrderStatus.shipped
+
+
+async def test_newsletter_subscribe_is_idempotent_and_listed_for_admin(client):
+    first = await client.post("/api/v1/newsletter", json={"email": "Fan@Test.com"})
+    again = await client.post("/api/v1/newsletter", json={"email": "fan@test.com"})
+    bot = await client.post("/api/v1/newsletter", json={"email": "bot@test.com", "website": "x"})
+    assert first.status_code == again.status_code == bot.status_code == 202
+    assert first.json() == bot.json()  # never reveals who is subscribed
+
+    listed = await client.get("/api/v1/admin/newsletter")
+    assert listed.status_code == 200
+    assert [s["email"] for s in listed.json()] == ["fan@test.com"]
+
+
+async def test_require_admin_2fa_blocks_admin_without_totp(client):
+    from app.core.config import get_settings
+
+    settings = get_settings()
+    with patch.object(settings, "REQUIRE_ADMIN_2FA", True):
+        blocked = await client.get("/api/v1/admin/newsletter")
+    assert blocked.status_code == 403
+    assert "2FA" in blocked.json()["detail"]
+    assert (await client.get("/api/v1/admin/newsletter")).status_code == 200

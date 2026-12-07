@@ -10,13 +10,13 @@ export function AccessDeniedPage() {
         <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-red-50 text-2xl">
           🚫
         </div>
-        <h1 className="text-lg font-semibold text-surface-900">Access denied</h1>
+        <h1 className="text-lg font-semibold text-surface-900">Acceso denegado</h1>
         <p className="mt-2 text-sm text-surface-500">
-          {user?.email ? `${user.email} is` : 'This account is'} signed in but doesn&apos;t have
-          admin privileges. This dashboard is restricted to store staff accounts.
+          {user?.email ? `${user.email} inició sesión` : 'Esta cuenta inició sesión'}, pero no tiene permisos de
+          administrador. Este panel es solo para el personal de la tienda.
         </p>
         <Button variant="secondary" className="mt-6 w-full" onClick={logout}>
-          Sign out
+          Cerrar sesión
         </Button>
       </div>
     </div>
