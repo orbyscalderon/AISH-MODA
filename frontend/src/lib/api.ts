@@ -165,6 +165,39 @@ export async function resendVerification(email: string): Promise<{ message: stri
   }
 }
 
+export async function updateProfile(payload: {
+  full_name?: string | null
+  default_shipping_address?: ShippingAddress | null
+}): Promise<User> {
+  try {
+    const { data } = await api.patch<User>('/auth/me', payload)
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function changePassword(currentPassword: string, newPassword: string): Promise<{ message: string }> {
+  try {
+    const { data } = await api.post<{ message: string }>('/auth/change-password', {
+      current_password: currentPassword,
+      new_password: newPassword,
+    })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function deleteAccount(password: string): Promise<{ message: string }> {
+  try {
+    const { data } = await api.delete<{ message: string }>('/auth/me', { data: { password } })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
 // ---------- Catalog ----------
 
 export async function fetchProducts(filters: ProductFilters): Promise<Product[]> {
@@ -288,6 +321,50 @@ export async function fetchOrderGuest(id: number | string, email: string): Promi
 export async function cancelOrder(id: number | string): Promise<Order> {
   try {
     const { data } = await api.post<Order>(`/orders/${id}/cancel`)
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function cancelOrderGuest(id: number | string, email: string): Promise<Order> {
+  try {
+    const { data } = await api.post<Order>(`/orders/guest/${id}/cancel`, null, { params: { email } })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function requestReturn(id: number | string, reason: string): Promise<Order> {
+  try {
+    const { data } = await api.post<Order>(`/orders/${id}/return-request`, { reason })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+export async function requestReturnGuest(id: number | string, email: string, reason: string): Promise<Order> {
+  try {
+    const { data } = await api.post<Order>(`/orders/guest/${id}/return-request`, { reason }, { params: { email } })
+    return data
+  } catch (err) {
+    throw extractMessage(err)
+  }
+}
+
+// ---------- Contact ----------
+
+export async function sendContactMessage(payload: {
+  name: string
+  email: string
+  order_ref?: string
+  message: string
+  website?: string
+}): Promise<{ message: string }> {
+  try {
+    const { data } = await api.post<{ message: string }>('/contact', payload)
     return data
   } catch (err) {
     throw extractMessage(err)

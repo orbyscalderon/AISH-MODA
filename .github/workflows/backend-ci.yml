@@ -38,6 +38,18 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      # Every migration must apply cleanly to an empty Postgres and roll back
+      # one step - catches a broken migration before it reaches production.
+      - name: Check migrations (upgrade, downgrade, upgrade)
+        env:
+          DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/test
+          SECRET_KEY: ci-secret-key
+          CREDENTIALS_ENCRYPTION_KEY: GqkHBFK3M7QuZN2PBJqdqx4QxHKW4D53JbZ8oTMqQeI=
+        run: |
+          alembic upgrade head
+          alembic downgrade -1
+          alembic upgrade head
+
       - name: Run tests
         env:
           DATABASE_URL: postgresql+asyncpg://test:test@localhost:5432/test

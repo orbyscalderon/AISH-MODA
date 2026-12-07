@@ -3,11 +3,12 @@ import type { FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { useCart } from '../context/CartContext'
-import { ApiError, checkout, resendVerification, validateCart } from '../lib/api'
+import { ApiError, checkout, resendVerification, updateProfile, validateCart } from '../lib/api'
 import type { CartValidateResponse, ShippingAddress } from '../types'
 import { formatPrice } from '../lib/format'
 import { Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
+import { usePageMeta } from '../hooks/usePageMeta'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const GUEST_CHECKOUT_EMAIL_KEY = 'aish_guest_checkout_email'
@@ -37,8 +38,9 @@ function validateAddress(addr: ShippingAddress): Partial<Record<keyof ShippingAd
 }
 
 export function CheckoutPage() {
-  const { user } = useAuth()
+  const { user, refreshUser } = useAuth()
   const { items, clearCart } = useCart()
+  usePageMeta('Finalizar compra')
   const [searchParams, setSearchParams] = useSearchParams()
 
   const [validation, setValidation] = useState<CartValidateResponse | null>(null)
@@ -46,6 +48,19 @@ export function CheckoutPage() {
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const [address, setAddress] = useState<ShippingAddress>(EMPTY_ADDRESS)
+  const [saveAddress, setSaveAddress] = useState(true)
+
+  // Prefill from the address saved in the customer's account (once, and only
+  // while the form is still untouched).
+  useEffect(() => {
+    const saved = user?.default_shipping_address
+    if (!saved) return
+    setAddress((current) =>
+      JSON.stringify(current) === JSON.stringify(EMPTY_ADDRESS)
+        ? { ...EMPTY_ADDRESS, ...saved, address_line2: saved.address_line2 ?? '' }
+        : current,
+    )
+  }, [user?.default_shipping_address])
   const [errors, setErrors] = useState<Partial<Record<keyof ShippingAddress, string>>>({})
   const [guestEmail, setGuestEmail] = useState('')
   const [guestEmailError, setGuestEmailError] = useState<string | null>(null)
@@ -124,6 +139,12 @@ export function CheckoutPage() {
     setNeedsVerification(false)
     setIsSubmitting(true)
     const trimmedCoupon = couponCode.trim()
+    if (user && saveAddress) {
+      // Best effort - never block the purchase on saving the address.
+      updateProfile({ default_shipping_address: address })
+        .then(() => refreshUser())
+        .catch(() => undefined)
+    }
     try {
       const { order, checkout_url } = await checkout({
         items: validation.lines.map((l) => ({ variant_id: l.variant_id, quantity: l.quantity })),
@@ -246,7 +267,15 @@ export function CheckoutPage() {
           )}
 
           <section>
-            <h2 className="font-display text-lg text-ink-900">Dirección de envío</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-display text-lg text-ink-900">Dirección de envío</h2>
+              {user && (
+                <label className="flex items-center gap-2 text-xs text-ink-500">
+                  <input type="checkbox" checked={saveAddress} onChange={(e) => setSaveAddress(e.target.checked)} />
+                  Guardar en mi cuenta para la próxima vez
+                </label>
+              )}
+            </div>
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="label">Nombre completo</label>
@@ -412,6 +441,9 @@ export function CheckoutPage() {
                   {formatPrice(Math.max((validation?.total ?? 0) - (appliedDiscount?.amount ?? 0), 0))}
                 </span>
               </div>
+              <p className="mt-2 text-xs text-ink-400">
+                Los impuestos de venta, si aplican a tu estado, se calculan en el siguiente paso según tu dirección.
+              </p>
             </>
           )}
         </div>

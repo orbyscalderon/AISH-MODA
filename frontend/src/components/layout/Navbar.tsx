@@ -43,13 +43,13 @@ export function Navbar() {
           <Link to="/" className="link-underline hover:text-blush-600">
             Catálogo
           </Link>
-          <Link to="/?category=dresses" className="link-underline hover:text-blush-600">
+          <Link to="/category/dresses" className="link-underline hover:text-blush-600">
             Vestidos
           </Link>
-          <Link to="/?category=beauty" className="link-underline hover:text-blush-600">
+          <Link to="/category/beauty" className="link-underline hover:text-blush-600">
             Belleza
           </Link>
-          <Link to="/?category=bags" className="link-underline hover:text-blush-600">
+          <Link to="/category/bags" className="link-underline hover:text-blush-600">
             Bolsos
           </Link>
         </nav>
@@ -91,6 +91,9 @@ export function Navbar() {
               </button>
               <div className="invisible absolute right-0 z-50 mt-1 w-52 rounded-xl border border-ink-100 bg-white p-2 opacity-0 shadow-soft transition-all group-hover:visible group-hover:opacity-100">
                 <p className="truncate px-3 py-1.5 text-xs text-ink-400">{user?.email}</p>
+                <Link to="/account" className="block rounded-lg px-3 py-2 text-sm text-ink-700 hover:bg-blush-50 hover:text-blush-700">
+                  Mi cuenta
+                </Link>
                 <Link to="/account/orders" className="block rounded-lg px-3 py-2 text-sm text-ink-700 hover:bg-blush-50 hover:text-blush-700">
                   Mis pedidos
                 </Link>
@@ -151,13 +154,13 @@ export function Navbar() {
             <Link to="/" onClick={() => setMenuOpen(false)}>
               Catálogo
             </Link>
-            <Link to="/?category=dresses" onClick={() => setMenuOpen(false)}>
+            <Link to="/category/dresses" onClick={() => setMenuOpen(false)}>
               Vestidos
             </Link>
-            <Link to="/?category=beauty" onClick={() => setMenuOpen(false)}>
+            <Link to="/category/beauty" onClick={() => setMenuOpen(false)}>
               Belleza
             </Link>
-            <Link to="/?category=bags" onClick={() => setMenuOpen(false)}>
+            <Link to="/category/bags" onClick={() => setMenuOpen(false)}>
               Bolsos
             </Link>
             {!isAuthenticated && (

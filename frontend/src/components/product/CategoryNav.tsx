@@ -3,8 +3,8 @@ import type { Category } from '../../types'
 
 interface CategoryNavProps {
   categories: Category[]
-  selectedCategoryId?: number
-  onSelect: (categoryId: number | undefined) => void
+  selectedCategoryId?: string
+  onSelect: (categoryId: string | undefined) => void
 }
 
 function CategoryNode({
@@ -14,8 +14,8 @@ function CategoryNode({
   depth,
 }: {
   category: Category
-  selectedCategoryId?: number
-  onSelect: (id: number | undefined) => void
+  selectedCategoryId?: string
+  onSelect: (id: string | undefined) => void
   depth: number
 }) {
   const [expanded, setExpanded] = useState(true)

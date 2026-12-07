@@ -18,6 +18,9 @@ import { DashboardPage } from '@/pages/DashboardPage';
 import { CouponsPage } from '@/pages/CouponsPage';
 import { AuditLogPage } from '@/pages/AuditLogPage';
 import { SecurityPage } from '@/pages/SecurityPage';
+import { FulfillmentQueuePage } from '@/pages/FulfillmentQueuePage';
+import { CustomersPage } from '@/pages/CustomersPage';
+import { ReviewsPage } from '@/pages/ReviewsPage';
 
 export default function App() {
   return (
@@ -45,6 +48,9 @@ export default function App() {
             <Route path="/coupons" element={<CouponsPage />} />
             <Route path="/audit-log" element={<AuditLogPage />} />
             <Route path="/security" element={<SecurityPage />} />
+            <Route path="/fulfillment" element={<FulfillmentQueuePage />} />
+            <Route path="/customers" element={<CustomersPage />} />
+            <Route path="/reviews" element={<ReviewsPage />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

@@ -1,5 +1,6 @@
+import logging
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import stripe
@@ -14,10 +15,16 @@ from app.models.coupon import Coupon, CouponDiscountType
 from app.models.order import Order, OrderItem, OrderStatus
 from app.models.product import ProductVariant
 from app.models.user import User
-from app.schemas.order import CheckoutIn, CheckoutOut, OrderOut
+from app.schemas.order import CheckoutIn, CheckoutOut, OrderOut, ReturnRequestIn
+from app.services.email import send_admin_return_request_email
 from app.services.payments import StripeNotConfigured, create_checkout_session, refund_payment_intent
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+
+# How long after delivery (or shipping, if never marked delivered) a customer can
+# still ask for a return - matches the policy page in the storefront.
+RETURN_WINDOW = timedelta(days=30)
 
 
 @router.post("/checkout", response_model=CheckoutOut, status_code=status.HTTP_201_CREATED)
@@ -98,7 +105,11 @@ async def checkout(
     customer_email = user.email if user else payload.guest_email
     try:
         session = create_checkout_session(
-            order.id, line_items, customer_email=customer_email, discount_amount=discount_amount
+            order.id,
+            line_items,
+            customer_email=customer_email,
+            discount_amount=discount_amount,
+            shipping_address=order.shipping_address,
         )
     except StripeNotConfigured as exc:
         await _release_reserved_stock(db, order)
@@ -202,25 +213,76 @@ async def get_order(
     return order
 
 
+@router.post("/guest/{order_id}/cancel", response_model=OrderOut)
+async def cancel_guest_order(order_id: uuid.UUID, email: str, db: AsyncSession = Depends(get_db)) -> Order:
+    """Same rules as the logged-in cancellation; ownership is proven the same way
+    as GET /guest/{order_id} (unguessable order id + the checkout email)."""
+    order = await db.scalar(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.id == order_id, Order.guest_email == email, Order.user_id.is_(None))
+    )
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return await _cancel(db, order)
+
+
+@router.post("/guest/{order_id}/return-request", response_model=OrderOut)
+async def request_guest_return(
+    order_id: uuid.UUID, email: str, payload: ReturnRequestIn, db: AsyncSession = Depends(get_db)
+) -> Order:
+    order = await db.scalar(
+        select(Order)
+        .options(selectinload(Order.items))
+        .where(Order.id == order_id, Order.guest_email == email, Order.user_id.is_(None))
+    )
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return await _request_return(db, order, payload.reason)
+
+
 @router.post("/{order_id}/cancel", response_model=OrderOut)
 async def cancel_order(
     order_id: uuid.UUID, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ) -> Order:
-    """Customer-initiated cancellation. `pending` (never actually charged - Stripe
-    Checkout was never completed) just releases the reservation. `processing`
-    (already paid, possibly already dispatched to a supplier) issues a real Stripe
-    refund before releasing stock - orders already `shipped`/`delivered` can't be
-    self-cancelled here, that needs a support/return flow this project doesn't have yet.
-    """
     stmt = select(Order).options(selectinload(Order.items)).where(Order.id == order_id, Order.user_id == user.id)
     order = await db.scalar(stmt)
     if not order:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return await _cancel(db, order)
 
+
+@router.post("/{order_id}/return-request", response_model=OrderOut)
+async def request_return(
+    order_id: uuid.UUID,
+    payload: ReturnRequestIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> Order:
+    stmt = select(Order).options(selectinload(Order.items)).where(Order.id == order_id, Order.user_id == user.id)
+    order = await db.scalar(stmt)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    return await _request_return(db, order, payload.reason)
+
+
+async def _cancel(db: AsyncSession, order: Order) -> Order:
+    """Customer-initiated cancellation. `pending` (never actually charged - Stripe
+    Checkout was never completed) just releases the reservation. `paid`/`processing`
+    issues a real Stripe refund before releasing stock - orders already
+    `shipped`/`delivered` go through a return request instead.
+    """
     if order.status not in (OrderStatus.pending, OrderStatus.paid, OrderStatus.processing):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"No se puede cancelar un pedido en estado '{order.status.value}'.",
+        )
+    if any(item.purchased_at for item in order.items):
+        # Already bought from the supplier - cancelling now would lose that money.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Tu pedido ya fue comprado al proveedor y no se puede cancelar. "
+            "Podrás solicitar una devolución cuando lo recibas.",
         )
 
     if order.status in (OrderStatus.paid, OrderStatus.processing) and order.stripe_payment_intent_id:
@@ -236,6 +298,7 @@ async def cancel_order(
                 status_code=status.HTTP_502_BAD_GATEWAY,
                 detail="El reembolso con Stripe falló, intenta de nuevo o contacta a soporte.",
             ) from exc
+        order.refunded_amount = Decimal(str(order.total_amount)) + Decimal(str(order.tax_amount or 0))
 
     for order_item in order.items:
         variant = await db.get(ProductVariant, order_item.variant_id)
@@ -245,4 +308,35 @@ async def cancel_order(
     order.status = OrderStatus.cancelled
     await db.commit()
     await db.refresh(order, attribute_names=["items"])
+    return order
+
+
+async def _request_return(db: AsyncSession, order: Order, reason: str) -> Order:
+    if order.status not in (OrderStatus.shipped, OrderStatus.delivered):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Solo se puede solicitar la devolución de un pedido enviado o entregado.",
+        )
+    if order.return_requested_at:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Ya solicitaste la devolución de este pedido.")
+
+    reference = order.delivered_at or order.shipped_at
+    if reference:
+        if reference.tzinfo is None:
+            reference = reference.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - reference > RETURN_WINDOW:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="El plazo de 30 días para solicitar una devolución ya venció.",
+            )
+
+    order.return_requested_at = datetime.now(timezone.utc)
+    order.return_reason = reason.strip()
+    await db.commit()
+    await db.refresh(order, attribute_names=["items"])
+
+    try:
+        await send_admin_return_request_email(order, order.return_reason)
+    except Exception:
+        logger.exception("Failed to send return request email for order %s", order.id)
     return order

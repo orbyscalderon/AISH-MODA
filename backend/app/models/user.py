@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import JSON, Boolean, DateTime, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -31,3 +31,5 @@ class User(Base, TimestampMixin):
     # secret, not a one-time token, so it can't be hashed the way passwords/tokens are.
     totp_secret: Mapped[str | None] = mapped_column(String(255))
     totp_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Same shape as schemas.order.ShippingAddress - prefilled at checkout.
+    default_shipping_address: Mapped[dict | None] = mapped_column(JSON)

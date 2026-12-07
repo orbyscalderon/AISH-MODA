@@ -30,21 +30,26 @@ backend/         API FastAPI + Postgres + Celery (ver backend/README implícito 
                    contraseña, 0003 verificación de email + cancelación/reembolso +
                    retry seguro, 0004 2FA + audit log + cupones + carrito
                    persistido, 0005 tracking de cupón en la orden, 0006 checkout
-                   de invitado + reseñas + wishlist + galería de imágenes)
+                   de invitado + reseñas + wishlist + galería de imágenes, 0007 cola
+                   de compras + reembolsos + impuestos + devoluciones + dirección
+                   guardada)
   scripts/         create_admin.py (crear/promover un admin), seed_demo_data.py
                    (catálogo de ejemplo sin depender de APIs externas)
   tests/
 
 frontend/         Tienda pública (React + Vite + TS + Tailwind) — catálogo,
-                  ficha de producto, carrito, checkout (Stripe), cuenta/pedidos,
-                  recuperación de contraseña
+                  categorías con URL propia, ficha de producto, carrito, checkout
+                  (Stripe), mi cuenta, pedidos, rastreo para invitados, envíos,
+                  devoluciones, FAQ, contacto, aviso de cookies
 admin/            Backoffice (React + Vite + TS + Tailwind) — importador de
                   productos, editor de productos/categorías, reglas de precio,
-                  monitor de salud de APIs, pedidos, credenciales de proveedores
+                  monitor de salud de APIs, compras pendientes, pedidos (con
+                  reembolsos y devoluciones), clientes, reseñas, credenciales
 infra/            Despliegue de producción: DEPLOYMENT.md (Railway + Supabase +
                   Cloudflare Pages + Stripe, con alternativa VPS+Docker Compose),
                   Caddyfile, docker-compose.prod.yml
-.github/workflows/ CI: pytest del backend, build de frontend/ y admin/ en cada push/PR
+.github/workflows/ CI: migraciones + pytest del backend, tests + build de frontend/ y
+                  admin/ en cada push/PR; backup cifrado diario de la base (db-backup)
 ```
 
 ## Levantar el entorno local (todo con Docker)
@@ -120,7 +125,29 @@ Para probarlo en local: modo test de Stripe, `stripe listen --forward-to localho
 - **Checkout sin cuenta**: `POST /orders/checkout` funciona con o sin token — si no hay `Authorization: Bearer`, el request debe traer `guest_email` en su lugar (400 si falta ambos). La orden queda con `user_id=null` y `guest_email` guardado; el email de confirmación/envío se manda ahí igual que a un usuario registrado. Un invitado consulta su pedido con `GET /orders/guest/{order_id}?email=...` (sin login — probar el id de la orden junto con el correo es suficiente prueba de dueño, ya que el id no es adivinable) pero no puede cancelarlo desde ahí todavía (eso sigue requiriendo cuenta; un invitado que necesite cancelar contacta soporte).
 - **Reseñas**: `GET /products/{id}/reviews` (público, trae `average_rating` + lista) y `POST /products/{id}/reviews` (autenticado, `{rating: 1-5, comment?}`, una reseña por usuario por producto — 400 en el segundo intento). `author_name` nunca expone el email crudo, usa el nombre si lo hay o "Cliente verificado". Moderación: `DELETE /admin/reviews/{id}`.
 - **Lista de deseos**: `GET/POST/DELETE /wishlist/{product_id}` (autenticado) — agregar dos veces el mismo producto es idempotente, no error.
-- **Galería de imágenes**: `ProductVariant.image_urls` (lista, además del `image_url` principal que ya existía) editable vía `PATCH /admin/products/{id}/variants/{id}` o al crear un producto manual — hoy los conectores automáticos (AliExpress/Amazon/RapidAPI) solo populan una imagen por variante; la galería completa es de carga manual desde el admin por ahora.
+- **Galería de imágenes**: `ProductVariant.image_urls` (lista, además del `image_url` principal que ya existía) editable vía `PATCH /admin/products/{id}/variants/{id}` o al crear un producto manual, y poblada automáticamente al importar.
+
+## Compras pendientes (fulfillment manual)
+
+Solo AliExpress tiene compra automática por API. Todo lo demás (Shein, eBay, Amazon vía afiliado, productos propios, o una compra de AliExpress que falló) lo tiene que comprar una persona:
+
+- **Aviso al admin**: en cuanto Stripe confirma el pago, se manda un correo a `ADMIN_NOTIFICATION_EMAIL` con cada artículo, su enlace al proveedor y la dirección de envío.
+- **Cola en el panel** (`/fulfillment` en el admin, `GET /admin/fulfillment/queue`): todos los artículos de pedidos pagados que todavía no se compraron, agrupados por pedido, con botón para copiar la dirección y abrir el producto en el proveedor.
+- **Marcar comprado** (`POST /admin/order-items/{id}/mark-purchased`, `{supplier_order_id}`): guarda el número de pedido del proveedor y lo saca de la cola. Una compra automática exitosa por API se marca sola.
+- Un cliente ya no puede autocancelar un pedido cuando alguno de sus artículos ya fue comprado al proveedor (evita perder ese dinero); en ese caso solo puede pedir la devolución cuando lo reciba.
+- **Fulfillment en segundo plano**: con `FULFILLMENT_ASYNC=true` el webhook de Stripe solo marca el pedido como pagado y encola `app.tasks.fulfillment.fulfill_order` en Celery (si el broker no responde, cae de vuelta a despachar en línea). Recomendado en producción.
+
+## Reembolsos, devoluciones e impuestos
+
+- **Reembolso desde el panel**: `POST /admin/orders/{id}/refund` (`{amount?, reason?, restock?}`) — total si no se da `amount`, parcial si sí; nunca más de lo cobrado (total + impuestos − ya reembolsado). Un reembolso total de un pedido no enviado lo cancela; uno de un pedido enviado/entregado conserva el estado y muestra el monto reembolsado. Se le avisa al cliente por correo y queda en el log de auditoría.
+- **Devoluciones**: `POST /orders/{id}/return-request` (o `/orders/guest/{id}/return-request?email=` para invitados) con `{reason}` — solo pedidos `shipped`/`delivered`, dentro de 30 días de la entrega, una vez por pedido. Avisa al admin por correo y aparece marcado en el panel (filtro "Devolución solicitada"), donde se resuelve con un reembolso.
+- **Impuestos (Stripe Tax)**: con `STRIPE_AUTOMATIC_TAX=true`, el checkout crea un Customer de Stripe con la dirección de envío y activa `automatic_tax`, así el impuesto se calcula por el estado de destino real. El impuesto cobrado se guarda en `orders.tax_amount` (aparte de `total_amount`, para que el dashboard de ventas no cuente impuestos como ingresos). **Antes de activarlo**: activar Stripe Tax en el dashboard y registrar los estados donde se recauda.
+- **Entrega automática**: con `AUTO_DELIVER_AFTER_DAYS=N`, una tarea diaria pasa a `delivered` los pedidos enviados hace más de N días (0 = desactivado).
+- **Rastreo**: el número de seguimiento se enlaza a 17TRACK (detecta el transportista solo: USPS, UPS, Yanwen, Cainiao…), en el correo de envío y en el detalle del pedido.
+
+## Cuenta del cliente
+
+`PATCH /auth/me` (nombre y dirección de envío guardada, que prellena el checkout), `POST /auth/change-password`, `DELETE /auth/me` (con contraseña: borra nombre, correo, dirección, carrito y wishlist y desactiva la cuenta; los pedidos se conservan anónimos por obligación contable). Un admin puede bloquear o reactivar clientes desde `/customers` (`PATCH /admin/customers/{id}`); una cuenta bloqueada no puede iniciar sesión. Los invitados consultan, cancelan o devuelven su pedido en `/order-lookup` con el número de pedido completo (va en el correo de confirmación) y su correo.
 
 ## Cancelación de pedidos y reintento de fulfillment
 
@@ -152,6 +179,18 @@ Para probarlo en local: modo test de Stripe, `stripe listen --forward-to localho
 
 `GET /sitemap.xml` (backend, sin versionar bajo `/api/v1`) genera el sitemap en cada request a partir del catálogo real (todo producto `active`, con su `lastmod`) más las páginas estáticas — no es un archivo fijo, porque el catálogo cambia constantemente por la sincronización con proveedores. `frontend/public/_redirects` lo proxea a la raíz del dominio de la tienda (`/sitemap.xml`), que es donde Google lo espera; **no debe existir** `frontend/public/sitemap.xml` como archivo estático, o Cloudflare Pages lo serviría a él en vez de llegar al proxy. Cada ficha de producto además inyecta datos estructurados `Product` (schema.org) — precio, disponibilidad, y `AggregateRating` cuando el producto ya tiene reseñas — para habilitar estrellas de calificación en los resultados de búsqueda de Google.
 
+## Tienda: páginas de ayuda, cookies y SEO
+
+- Páginas `/shipping`, `/returns`, `/faq` y `/contact` (formulario que llega a `ADMIN_NOTIFICATION_EMAIL`, limitado a 3/min por IP y con campo trampa contra bots). Envíos y Devoluciones son **plantillas**: hay que revisar plazos y condiciones con la operación real antes de publicar.
+- **Aviso de cookies**: GA4 y Meta Pixel solo se cargan si el visitante acepta (el aviso solo aparece si alguno de los dos está configurado); "Preferencias de cookies" en el pie de página lo vuelve a abrir.
+- **SEO**: cada página fija su `<title>` y meta description; las categorías tienen URL propia (`/category/<slug>`, incluidas en el sitemap) en vez de `/?category=`.
+- Moderación de reseñas en el panel (`/reviews`, `GET /admin/reviews?max_rating=`).
+
+## Monitoreo y backups
+
+- **Sentry**: con `SENTRY_DSN` el backend y los workers de Celery reportan errores (sin datos personales: `send_default_pii=False`). Un webhook de Stripe que falla queda registrado antes de devolver el error, para que Stripe lo reintente.
+- **Backups**: `.github/workflows/db-backup.yml` hace un `pg_dump` diario cifrado con GPG y lo guarda 30 días como artifact. Requiere los secrets `BACKUP_DATABASE_URL` y `BACKUP_PASSPHRASE` (sin ellos, el job se salta); las instrucciones de restauración están en el propio archivo.
+
 ## Seguridad: contraseñas
 
 Registro y reset de contraseña exigen mínimo 8 caracteres, al menos una letra y un número (`validate_password_strength` en `app/schemas/auth.py`) — antes no había ningún mínimo. El login no se ve afectado (una cuenta ya creada con una contraseña débil de antes de este cambio sigue pudiendo entrar; el mínimo solo aplica al *fijar* una contraseña nueva).
@@ -164,10 +203,10 @@ Las carpetas `frontend/public/_redirects` y `admin/public/_redirects` proxean `/
 
 ## Próximos pasos sugeridos
 
-- Cargar credenciales reales de cada proveedor (AliExpress/Amazon/RapidAPI/Stripe) para probar todo end-to-end — hoy los conectores están verificados por estructura/firma y tests con respuestas simuladas, no contra las APIs reales en vivo.
-- Mover el despacho de fulfillment (dentro del webhook de Stripe) a una tarea de Celery si los pedidos empiezan a traer muchos items — hoy corre síncrono dentro de la respuesta al webhook, aceptable para el volumen inicial pero no indefinidamente.
-- Interfaz en frontend/admin para lo agregado en esta última pasada (checkout de invitado, reseñas, lista de deseos, galería de imágenes) — el backend ya está completo y probado, falta la UI.
-- Cancelación de pedido para invitados (hoy solo pueden consultar el estado, no cancelar sin cuenta).
-- Acciones en lote en el panel admin (cambiar precio o forzar sincronización de varios productos a la vez) — hoy es uno por uno o vía `pricing_rules` por categoría.
-- Tests automatizados de frontend/admin (Vitest/Playwright) — hoy el CI de esas dos carpetas solo verifica que compilen.
-- Extracción de múltiples imágenes por variante directamente desde los conectores (hoy solo se puede cargar la galería a mano desde el admin).
+- Reemplazar la URL de ejemplo del backend (`tienda-abelina-backend.up.railway.app`) en `frontend/public/_redirects` y `admin/public/_redirects` por la real antes de desplegar.
+- Configurar en producción `ADMIN_NOTIFICATION_EMAIL`, SMTP, `SENTRY_DSN`, `FULFILLMENT_ASYNC=true` y los secrets del backup.
+- Activar Stripe Tax (y `STRIPE_AUTOMATIC_TAX=true`) después de confirmar con un contador en qué estados hay que recaudar.
+- Revisar con la operación real (y con un abogado) los textos de Envíos, Devoluciones, Términos y Privacidad.
+- Cargar credenciales reales de cada proveedor (AliExpress/Amazon/RapidAPI/Stripe) para probar todo de punta a punta: hoy los conectores están verificados con respuestas simuladas, no contra las APIs reales.
+- Tests de punta a punta (Playwright) del flujo carrito → checkout → webhook → pedido.
+- Sincronizar el número de seguimiento automáticamente desde el proveedor (hoy se carga a mano en el panel).

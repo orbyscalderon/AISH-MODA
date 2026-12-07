@@ -1,7 +1,8 @@
 import enum
 import uuid
+from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, Enum, ForeignKey, Integer, Numeric, String
+from sqlalchemy import JSON, Boolean, DateTime, Enum, ForeignKey, Integer, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -38,6 +39,17 @@ class Order(Base, TimestampMixin):
     stripe_payment_intent_id: Mapped[str | None] = mapped_column(String(255))
     coupon_code: Mapped[str | None] = mapped_column(String(50))
     discount_amount: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    # Sales tax Stripe Tax added on top of total_amount (total_amount itself stays
+    # pre-tax so revenue figures in the dashboard aren't inflated by tax collected
+    # on behalf of the states). What the customer actually paid = total + tax.
+    tax_amount: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    # Running total of every refund issued (customer cancellation or admin refund).
+    refunded_amount: Mapped[float | None] = mapped_column(Numeric(10, 2))
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Customer asked to return a delivered order; the admin resolves it with a refund.
+    return_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    return_reason: Mapped[str | None] = mapped_column(Text)
 
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", cascade="all, delete-orphan")
 
@@ -54,6 +66,14 @@ class OrderItem(Base, TimestampMixin):
     # app/services/fulfillment.py). Admin's "retry fulfillment" only touches items
     # still False, so it can never re-place a supplier order that already succeeded.
     fulfillment_dispatched: Mapped[bool] = mapped_column(Boolean, default=False)
+    # How the last dispatch was routed: api_purchase / affiliate_redirect /
+    # manual_notification. Anything but a successful api_purchase means a person
+    # still has to buy it from the supplier - see the admin fulfillment queue.
+    fulfillment_strategy: Mapped[str | None] = mapped_column(String(50))
+    # Set when the item has really been bought from the supplier: automatically for
+    # a successful API purchase, by the admin ("mark purchased") for everything else.
+    purchased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    supplier_order_id: Mapped[str | None] = mapped_column(String(255))
 
     order: Mapped["Order"] = relationship(back_populates="items")
     variant: Mapped["ProductVariant"] = relationship()

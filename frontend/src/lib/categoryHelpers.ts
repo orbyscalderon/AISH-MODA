@@ -11,7 +11,7 @@ export function findCategoryBySlug(categories: Category[], slug: string): Catego
   return undefined
 }
 
-export function findCategoryById(categories: Category[], id: number): Category | undefined {
+export function findCategoryById(categories: Category[], id: string): Category | undefined {
   for (const cat of categories) {
     if (cat.id === id) return cat
     if (cat.children?.length) {

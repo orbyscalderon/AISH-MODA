@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { fetchCategories, fetchProducts } from '../lib/api'
 import type { Category, Product, ProductFilters, ProductSource } from '../types'
 import { useDebounce } from '../hooks/useDebounce'
@@ -9,13 +9,14 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Spinner } from '../components/ui/Spinner'
 import { findCategoryById, findCategoryBySlug } from '../lib/categoryHelpers'
 import { uniqueSorted } from '../lib/productHelpers'
+import { usePageMeta } from '../hooks/usePageMeta'
 
 const PAGE_SIZE = 24
 
 function parseFilters(params: URLSearchParams): ProductFilters {
   return {
     q: params.get('q') ?? undefined,
-    category_id: params.get('category_id') ? Number(params.get('category_id')) : undefined,
+    category_id: params.get('category_id') ?? undefined,
     brand: params.get('brand') ?? undefined,
     size: params.get('size') ?? undefined,
     color: params.get('color') ?? undefined,
@@ -26,13 +27,24 @@ function parseFilters(params: URLSearchParams): ProductFilters {
 }
 
 export function Home() {
+  // /category/:slug is the indexable URL for a category; ?category_id= still
+  // works on / for old links.
+  const { slug } = useParams<{ slug?: string }>()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams])
+
+  const [categories, setCategories] = useState<Category[]>([])
+  const [categoriesLoaded, setCategoriesLoaded] = useState(false)
+  const slugCategory = slug ? findCategoryBySlug(categories, slug) : undefined
+  const filters = useMemo(() => {
+    const parsed = parseFilters(searchParams)
+    if (slug) parsed.category_id = slugCategory?.id
+    return parsed
+  }, [searchParams, slug, slugCategory?.id])
 
   const [queryInput, setQueryInput] = useState(filters.q ?? '')
   const debouncedQuery = useDebounce(queryInput, 400)
 
-  const [categories, setCategories] = useState<Category[]>([])
   const [products, setProducts] = useState<Product[]>([])
   const [facetProducts, setFacetProducts] = useState<Product[]>([])
   const [page, setPage] = useState(1)
@@ -60,20 +72,21 @@ export function Home() {
 
   // Load categories once
   useEffect(() => {
-    fetchCategories().then(setCategories).catch(() => setCategories([]))
+    fetchCategories()
+      .then(setCategories)
+      .catch(() => setCategories([]))
+      .finally(() => setCategoriesLoaded(true))
   }, [])
 
-  // Resolve ?category=slug (from nav links) into category_id once categories are loaded
+  // Old ?category=slug links -> /category/slug
   useEffect(() => {
-    const slug = searchParams.get('category')
-    if (!slug || categories.length === 0) return
-    const match = findCategoryBySlug(categories, slug)
+    const legacySlug = searchParams.get('category')
+    if (!legacySlug) return
     const next = new URLSearchParams(searchParams)
     next.delete('category')
-    if (match) next.set('category_id', String(match.id))
-    setSearchParams(next, { replace: true })
+    navigate({ pathname: `/category/${legacySlug}`, search: next.toString() }, { replace: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categories, searchParams])
+  }, [searchParams])
 
   // Load a broad, unfiltered sample once to derive filter facets (brand/size/color/source/price range)
   useEffect(() => {
@@ -92,10 +105,14 @@ export function Home() {
     return { brands, sizes, colors, sources, maxPrice }
   }, [facetProducts])
 
-  const fetchKey = JSON.stringify(filters)
+  // On a category URL, wait for the slug to resolve - otherwise the whole
+  // catalog flashes in first.
+  const waitingForCategory = !!slug && !categoriesLoaded
+  const fetchKey = JSON.stringify({ filters, waitingForCategory })
 
   // Fetch page 1 whenever filters change
   useEffect(() => {
+    if (waitingForCategory) return
     const myRequest = ++requestId.current
     setIsLoading(true)
     setError(null)
@@ -137,19 +154,33 @@ export function Home() {
   function handleFilterChange(patch: Partial<ProductFilters>) {
     const next = new URLSearchParams(searchParams)
     Object.entries(patch).forEach(([key, value]) => {
+      if (key === 'category_id') return
       if (value === undefined || value === '') next.delete(key)
       else next.set(key, String(value))
     })
+    if ('category_id' in patch) {
+      // Category changes move to that category's own URL.
+      next.delete('category_id')
+      const target = patch.category_id ? findCategoryById(categories, patch.category_id) : undefined
+      navigate({ pathname: target ? `/category/${target.slug}` : '/', search: next.toString() })
+      return
+    }
     setSearchParams(next, { replace: true })
   }
 
   function handleReset() {
     const next = new URLSearchParams()
     if (filters.q) next.set('q', filters.q)
-    setSearchParams(next, { replace: true })
+    navigate({ pathname: '/', search: next.toString() }, { replace: true })
   }
 
   const activeCategory = filters.category_id ? findCategoryById(categories, filters.category_id) : undefined
+  usePageMeta(
+    activeCategory?.name ?? (filters.q ? `Resultados para "${filters.q}"` : undefined),
+    activeCategory
+      ? `Compra ${activeCategory.name} en AISH: moda y belleza seleccionadas, pago seguro y envío a domicilio.`
+      : undefined,
+  )
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">

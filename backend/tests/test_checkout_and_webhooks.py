@@ -79,7 +79,7 @@ SHIPPING_ADDRESS = {
 }
 
 
-def _fake_stripe_session(order_id, line_items, customer_email, discount_amount=None):
+def _fake_stripe_session(order_id, line_items, customer_email, discount_amount=None, **kwargs):
     return SimpleNamespace(id=f"cs_test_{order_id}", url=f"https://checkout.stripe.com/pay/cs_test_{order_id}")
 
 

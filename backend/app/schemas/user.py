@@ -12,3 +12,4 @@ class UserOut(BaseModel):
     is_active: bool
     is_admin: bool
     is_verified: bool
+    default_shipping_address: dict | None = None

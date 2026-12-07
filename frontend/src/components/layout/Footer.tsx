@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { analyticsConfigured, resetConsent } from '../../lib/consent'
 import { AishWordmark } from '../brand/AishLogo'
 
 export function Footer() {
@@ -15,13 +16,13 @@ export function Footer() {
           <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-400">Comprar</h4>
           <ul className="mt-3 space-y-2 text-sm text-ink-600">
             <li>
-              <Link to="/?category=dresses" className="hover:text-blush-600">Vestidos</Link>
+              <Link to="/category/dresses" className="hover:text-blush-600">Vestidos</Link>
             </li>
             <li>
-              <Link to="/?category=beauty" className="hover:text-blush-600">Belleza</Link>
+              <Link to="/category/beauty" className="hover:text-blush-600">Belleza</Link>
             </li>
             <li>
-              <Link to="/?category=bags" className="hover:text-blush-600">Bolsos</Link>
+              <Link to="/category/bags" className="hover:text-blush-600">Bolsos</Link>
             </li>
           </ul>
         </div>
@@ -29,7 +30,13 @@ export function Footer() {
           <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-400">Mi cuenta</h4>
           <ul className="mt-3 space-y-2 text-sm text-ink-600">
             <li>
+              <Link to="/account" className="hover:text-blush-600">Mi cuenta</Link>
+            </li>
+            <li>
               <Link to="/account/orders" className="hover:text-blush-600">Mis pedidos</Link>
+            </li>
+            <li>
+              <Link to="/order-lookup" className="hover:text-blush-600">Rastrear mi pedido</Link>
             </li>
             <li>
               <Link to="/cart" className="hover:text-blush-600">Carrito</Link>
@@ -42,9 +49,18 @@ export function Footer() {
         <div>
           <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-400">Ayuda</h4>
           <ul className="mt-3 space-y-2 text-sm text-ink-600">
-            <li>Envíos y entregas</li>
-            <li>Guía de tallas</li>
-            <li>Cambios y devoluciones</li>
+            <li>
+              <Link to="/shipping" className="hover:text-blush-600">Envíos y entregas</Link>
+            </li>
+            <li>
+              <Link to="/returns" className="hover:text-blush-600">Cambios y devoluciones</Link>
+            </li>
+            <li>
+              <Link to="/faq" className="hover:text-blush-600">Preguntas frecuentes</Link>
+            </li>
+            <li>
+              <Link to="/contact" className="hover:text-blush-600">Contacto</Link>
+            </li>
             <li>
               <Link to="/terms" className="hover:text-blush-600">Términos y condiciones</Link>
             </li>
@@ -60,6 +76,14 @@ export function Footer() {
           <Link to="/terms" className="hover:text-blush-600">Términos</Link>
           <span aria-hidden="true">·</span>
           <Link to="/privacy" className="hover:text-blush-600">Privacidad</Link>
+          {analyticsConfigured() && (
+            <>
+              <span aria-hidden="true">·</span>
+              <button type="button" onClick={resetConsent} className="hover:text-blush-600">
+                Preferencias de cookies
+              </button>
+            </>
+          )}
         </p>
       </div>
     </footer>

@@ -42,8 +42,8 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">3. Cuentas de usuario</h2>
           <p className="mt-2">
-            Para comprar necesitas crear una cuenta con tu correo electrónico, contraseña y, opcionalmente, tu
-            nombre. Eres responsable de mantener la confidencialidad de tus credenciales y de toda actividad
+            Puedes comprar como invitado (solo con tu correo electrónico) o crear una cuenta con tu correo,
+            contraseña y, opcionalmente, tu nombre. Eres responsable de mantener la confidencialidad de tus credenciales y de toda actividad
             realizada desde tu cuenta. Por motivos de seguridad y para prevenir fraudes, algunas funciones —como
             finalizar una compra— pueden requerir que confirmes previamente tu correo electrónico.
           </p>
@@ -52,8 +52,8 @@ export function TermsPage() {
         <section>
           <h2 className="font-display text-lg text-ink-900">4. Precios y pagos</h2>
           <p className="mt-2">
-            Los precios se muestran en la moneda indicada en el Sitio e incluyen los impuestos aplicables salvo que
-            se indique lo contrario. El pago se procesa de forma segura a través de Stripe, un proveedor de pagos
+            Los precios se muestran en la moneda indicada en el Sitio e incluyen el envío estándar. Los impuestos
+            de venta que correspondan según tu dirección de envío se calculan y se muestran antes de pagar. El pago se procesa de forma segura a través de Stripe, un proveedor de pagos
             externo; AISH no almacena los datos completos de tu tarjeta. Nos reservamos el derecho de
             modificar precios y disponibilidad de productos sin previo aviso, sin afectar a pedidos ya confirmados.
           </p>

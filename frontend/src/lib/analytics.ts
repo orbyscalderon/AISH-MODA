@@ -58,7 +58,11 @@ function loadMetaPixel(pixelId: string): void {
   window.fbq('track', 'PageView')
 }
 
+let initialized = false
+
 export function initAnalytics(): void {
+  if (initialized) return
+  initialized = true
   const gaId = import.meta.env.VITE_GA_MEASUREMENT_ID as string | undefined
   const pixelId = import.meta.env.VITE_META_PIXEL_ID as string | undefined
 

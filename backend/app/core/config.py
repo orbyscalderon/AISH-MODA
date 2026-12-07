@@ -66,6 +66,34 @@ class Settings(BaseSettings):
     BASE_CURRENCY: str = "USD"
     STORE_CURRENCY: str = "USD"
 
+    # Where operational alerts go: every paid order that needs a human to buy
+    # it from the supplier (Shein/eBay/Amazon, or a failed AliExpress API
+    # purchase), return requests, and contact-form messages. Unset = those
+    # emails are skipped (logged), same as every other email without SMTP.
+    ADMIN_NOTIFICATION_EMAIL: str | None = None
+    # Public support address shown to customers (contact page, emails).
+    SUPPORT_EMAIL: str = "soporte@aishmoda.com"
+
+    # Stripe Tax: when true, Checkout computes US sales tax from the customer's
+    # shipping address (requires Stripe Tax to be activated in the Stripe
+    # dashboard, with the states where the business is registered to collect).
+    STRIPE_AUTOMATIC_TAX: bool = False
+    # Product tax code sent with every line item. txcd_30011000 = "Clothing and
+    # footwear". Leave empty to use the default tax code set in Stripe Tax settings.
+    STRIPE_TAX_CODE: str | None = "txcd_30011000"
+
+    # Run supplier fulfillment in a Celery task instead of inside the Stripe
+    # webhook request. Turn on in production (needs the worker running); when
+    # the broker can't be reached it falls back to dispatching inline.
+    FULFILLMENT_ASYNC: bool = False
+    # Shipped orders are moved to `delivered` automatically after this many
+    # days without any change. 0 disables it (only the admin marks delivered).
+    AUTO_DELIVER_AFTER_DAYS: int = 0
+
+    # Error monitoring (https://sentry.io). Unset = disabled.
+    SENTRY_DSN: str | None = None
+    SENTRY_ENVIRONMENT: str = "production"
+
     CORS_ORIGINS: list[str] = ["*"]
 
     @property

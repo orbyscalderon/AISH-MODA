@@ -12,6 +12,7 @@ import { FullPageSpinner, Spinner } from '../components/ui/Spinner'
 import { EmptyState } from '../components/ui/EmptyState'
 import { StarRating } from '../components/ui/StarRating'
 import { WishlistButton } from '../components/ui/WishlistButton'
+import { usePageMeta } from '../hooks/usePageMeta'
 
 type Attr = 'size' | 'color' | 'shade'
 
@@ -33,6 +34,7 @@ export function ProductDetail() {
   const { user, isAuthenticated } = useAuth()
 
   const [product, setProduct] = useState<Product | null>(null)
+  usePageMeta(product?.title, product?.description ?? undefined)
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [selection, setSelection] = useState<Partial<Record<Attr, string>>>({})

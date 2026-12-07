@@ -21,16 +21,18 @@ export interface Product {
   title: string
   description?: string | null
   brand?: string | null
-  category_id?: number | null
+  category_id?: string | null
   status: ProductStatus
   variants: Variant[]
 }
 
+// Category ids are UUIDs on the backend - kept as strings end to end (a
+// Number() conversion turns them into NaN and silently drops the filter).
 export interface Category {
-  id: number
+  id: string
   name: string
   slug: string
-  parent_id: number | null
+  parent_id: string | null
   children: Category[]
 }
 
@@ -41,6 +43,7 @@ export interface User {
   is_active: boolean
   is_admin: boolean
   is_verified: boolean
+  default_shipping_address?: ShippingAddress | null
 }
 
 export interface AuthResponse {
@@ -78,6 +81,7 @@ export interface OrderItem {
   variant_id: number
   quantity: number
   unit_price: number
+  purchased_at?: string | null
 }
 
 export interface Order {
@@ -92,6 +96,12 @@ export interface Order {
   items: OrderItem[]
   coupon_code: string | null
   discount_amount: string | null
+  tax_amount?: string | null
+  refunded_amount?: string | null
+  shipped_at?: string | null
+  delivered_at?: string | null
+  return_requested_at?: string | null
+  return_reason?: string | null
 }
 
 export interface CheckoutResponse {
@@ -152,7 +162,7 @@ export interface WishlistResponse {
 
 export interface ProductFilters {
   q?: string
-  category_id?: number
+  category_id?: string
   brand?: string
   size?: string
   color?: string

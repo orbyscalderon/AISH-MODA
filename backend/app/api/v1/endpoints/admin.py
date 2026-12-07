@@ -6,8 +6,9 @@ import uuid
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 
+import stripe
 from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile, status
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -28,6 +29,12 @@ from app.models.review import Review
 from app.models.user import User
 from app.schemas.admin import (
     AdminOrderUpdateIn,
+    AdminRefundIn,
+    AdminReviewOut,
+    CustomerOut,
+    CustomerUpdateIn,
+    FulfillmentQueueItemOut,
+    MarkPurchasedIn,
     ApiCredentialIn,
     ApiCredentialOut,
     ApiSyncLogOut,
@@ -57,8 +64,9 @@ from app.services.analytics import get_sales_summary
 from app.services.audit import log_admin_action
 from app.services.catalog import slugify, upsert_product
 from app.services.credentials import get_provider_credentials, set_provider_credentials
-from app.services.email import send_shipping_notification_email
-from app.services.fulfillment import dispatch_order_item
+from app.services.email import send_refund_email, send_shipping_notification_email
+from app.services.fulfillment import apply_dispatch_result, dispatch_order_item, supplier_product_url
+from app.services.payments import StripeNotConfigured, refund_payment_intent
 
 logger = logging.getLogger(__name__)
 router = APIRouter(dependencies=[Depends(get_current_admin)])
@@ -190,6 +198,12 @@ async def update_order(
 
     if payload.status is not None:
         order.status = payload.status
+        now = datetime.now(timezone.utc)
+        if payload.status == OrderStatus.shipped and not order.shipped_at:
+            order.shipped_at = now
+        if payload.status == OrderStatus.delivered:
+            order.shipped_at = order.shipped_at or now
+            order.delivered_at = order.delivered_at or now
     if payload.tracking_number is not None:
         order.tracking_number = payload.tracking_number
 
@@ -741,7 +755,7 @@ async def retry_fulfillment(
         variant = await db.get(ProductVariant, order_item.variant_id)
         product = await db.get(Product, variant.product_id)
         result = await dispatch_order_item(db, product, order, order_item.quantity)
-        order_item.fulfillment_dispatched = result.succeeded
+        apply_dispatch_result(order_item, result)
 
     log_admin_action(db, admin.id, "order.retry_fulfillment", "order", order_id, {"items_retried": len(pending_items)})
     await db.commit()
@@ -962,3 +976,261 @@ async def batch_update_products(
     await db.commit()
 
     return ProductBatchResultOut(updated=updated, not_found=not_found, blocked=blocked)
+
+
+
+# --- Refunds ----------------------------------------------------------------------
+
+
+@router.post("/orders/{order_id}/refund", response_model=OrderOut)
+async def refund_order(
+    order_id: uuid.UUID,
+    payload: AdminRefundIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> Order:
+    """Full or partial Stripe refund at any point after payment (including
+    returns of delivered orders). A full refund of an order that hasn't shipped
+    also cancels it; a delivered/shipped order keeps its status and just shows
+    the refunded amount."""
+    stmt = select(Order).options(selectinload(Order.items)).where(Order.id == order_id)
+    order = await db.scalar(stmt)
+    if not order:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
+    if order.status == OrderStatus.pending or not order.stripe_payment_intent_id:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este pedido no tiene un pago para reembolsar.")
+
+    paid_total = Decimal(str(order.total_amount)) + Decimal(str(order.tax_amount or 0))
+    already_refunded = Decimal(str(order.refunded_amount or 0))
+    refundable = paid_total - already_refunded
+    if refundable <= 0:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Este pedido ya fue reembolsado por completo.")
+
+    amount = Decimal(str(payload.amount)).quantize(Decimal("0.01")) if payload.amount is not None else refundable
+    if amount > refundable:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"El monto máximo que se puede reembolsar es {refundable}.",
+        )
+
+    try:
+        refund_payment_intent(order.stripe_payment_intent_id, amount)
+    except StripeNotConfigured as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Stripe no está configurado.") from exc
+    except stripe.error.StripeError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"Stripe rechazó el reembolso: {exc}") from exc
+
+    order.refunded_amount = already_refunded + amount
+    fully_refunded = order.refunded_amount >= paid_total
+
+    if payload.restock:
+        for order_item in order.items:
+            variant = await db.get(ProductVariant, order_item.variant_id)
+            if variant:
+                variant.stock += order_item.quantity
+    if fully_refunded and order.status in (OrderStatus.paid, OrderStatus.processing):
+        order.status = OrderStatus.cancelled
+
+    log_admin_action(
+        db, admin.id, "order.refund", "order", order_id,
+        {"amount": str(amount), "reason": payload.reason, "restock": payload.restock},
+    )
+    await db.commit()
+    await db.refresh(order, attribute_names=["items"])
+
+    try:
+        await send_refund_email(db, order, amount)
+    except Exception:
+        logger.exception("Failed to send refund email for order %s", order_id)
+    return order
+
+
+# --- Fulfillment queue: items a person still has to buy from the supplier ---------
+
+
+@router.get("/fulfillment/queue", response_model=list[FulfillmentQueueItemOut])
+async def fulfillment_queue(db: AsyncSession = Depends(get_db)) -> list[FulfillmentQueueItemOut]:
+    stmt = (
+        select(OrderItem, Order, ProductVariant, Product)
+        .join(Order, OrderItem.order_id == Order.id)
+        .join(ProductVariant, OrderItem.variant_id == ProductVariant.id)
+        .join(Product, ProductVariant.product_id == Product.id)
+        .where(
+            Order.status.in_([OrderStatus.paid, OrderStatus.processing]),
+            OrderItem.purchased_at.is_(None),
+        )
+        .order_by(Order.created_at.asc())
+    )
+    rows = (await db.execute(stmt)).all()
+    return [
+        FulfillmentQueueItemOut(
+            order_item_id=item.id,
+            order_id=order.id,
+            order_created_at=order.created_at,
+            order_status=order.status,
+            product_id=product.id,
+            product_title=product.title,
+            source=product.source.value,
+            external_id=product.external_id,
+            supplier_url=supplier_product_url(product),
+            variant_label=" / ".join(filter(None, [variant.size, variant.color, variant.shade])) or "-",
+            sku=variant.sku,
+            image_url=variant.image_url,
+            quantity=item.quantity,
+            unit_price=item.unit_price,
+            cost_price=variant.cost_price,
+            fulfillment_strategy=item.fulfillment_strategy,
+            dispatch_failed=not item.fulfillment_dispatched,
+            shipping_address=order.shipping_address or {},
+        )
+        for item, order, variant, product in rows
+    ]
+
+
+@router.post("/order-items/{item_id}/mark-purchased", response_model=OrderOut)
+async def mark_item_purchased(
+    item_id: uuid.UUID,
+    payload: MarkPurchasedIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> Order:
+    order_item = await db.get(OrderItem, item_id)
+    if not order_item:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order item not found")
+    order_item.purchased_at = order_item.purchased_at or datetime.now(timezone.utc)
+    order_item.fulfillment_dispatched = True
+    if payload.supplier_order_id is not None:
+        order_item.supplier_order_id = payload.supplier_order_id.strip() or None
+
+    log_admin_action(
+        db, admin.id, "order_item.mark_purchased", "order_item", item_id,
+        {"order_id": str(order_item.order_id), "supplier_order_id": order_item.supplier_order_id},
+    )
+    await db.commit()
+
+    order = await db.scalar(select(Order).options(selectinload(Order.items)).where(Order.id == order_item.order_id))
+    return order
+
+
+# --- Customers --------------------------------------------------------------------
+
+CONFIRMED_STATUSES = [OrderStatus.paid, OrderStatus.processing, OrderStatus.shipped, OrderStatus.delivered]
+
+
+@router.get("/customers", response_model=list[CustomerOut])
+async def list_customers(
+    db: AsyncSession = Depends(get_db), q: str | None = None, limit: int = 200
+) -> list[CustomerOut]:
+    order_stats = (
+        select(
+            Order.user_id.label("user_id"),
+            func.count(Order.id).label("order_count"),
+            func.coalesce(func.sum(Order.total_amount), 0).label("total_spent"),
+        )
+        .where(Order.status.in_(CONFIRMED_STATUSES))
+        .group_by(Order.user_id)
+        .subquery()
+    )
+    stmt = (
+        select(User, order_stats.c.order_count, order_stats.c.total_spent)
+        .outerjoin(order_stats, order_stats.c.user_id == User.id)
+        .where(~User.email.like("%@deleted.invalid"))
+        .order_by(User.created_at.desc())
+        .limit(min(limit, 1000))
+    )
+    if q:
+        pattern = f"%{q.strip()}%"
+        stmt = stmt.where(or_(User.email.ilike(pattern), User.full_name.ilike(pattern)))
+    rows = (await db.execute(stmt)).all()
+    return [
+        CustomerOut(
+            id=user.id,
+            email=user.email,
+            full_name=user.full_name,
+            is_active=user.is_active,
+            is_admin=user.is_admin,
+            is_verified=user.is_verified,
+            created_at=user.created_at,
+            order_count=order_count or 0,
+            total_spent=Decimal(str(total_spent or 0)),
+        )
+        for user, order_count, total_spent in rows
+    ]
+
+
+@router.get("/customers/{user_id}/orders", response_model=list[OrderOut])
+async def customer_orders(user_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> list[Order]:
+    stmt = (
+        select(Order).options(selectinload(Order.items)).where(Order.user_id == user_id).order_by(Order.created_at.desc())
+    )
+    return list((await db.scalars(stmt)).all())
+
+
+@router.patch("/customers/{user_id}", response_model=CustomerOut)
+async def update_customer(
+    user_id: uuid.UUID,
+    payload: CustomerUpdateIn,
+    db: AsyncSession = Depends(get_db),
+    admin: User = Depends(get_current_admin),
+) -> CustomerOut:
+    user = await db.get(User, user_id)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Customer not found")
+    if user.is_admin:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="No se puede bloquear a un administrador desde aquí.")
+
+    user.is_active = payload.is_active
+    log_admin_action(db, admin.id, "customer.update", "user", user_id, {"is_active": payload.is_active})
+    await db.commit()
+    await db.refresh(user)
+
+    order_count, total_spent = (
+        await db.execute(
+            select(func.count(Order.id), func.coalesce(func.sum(Order.total_amount), 0)).where(
+                Order.user_id == user_id, Order.status.in_(CONFIRMED_STATUSES)
+            )
+        )
+    ).one()
+    return CustomerOut(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        is_active=user.is_active,
+        is_admin=user.is_admin,
+        is_verified=user.is_verified,
+        created_at=user.created_at,
+        order_count=order_count or 0,
+        total_spent=Decimal(str(total_spent or 0)),
+    )
+
+
+# --- Review moderation ------------------------------------------------------------
+
+
+@router.get("/reviews", response_model=list[AdminReviewOut])
+async def list_reviews(
+    db: AsyncSession = Depends(get_db), max_rating: int | None = None, limit: int = 200
+) -> list[AdminReviewOut]:
+    stmt = (
+        select(Review, Product.title, User)
+        .join(Product, Review.product_id == Product.id)
+        .join(User, Review.user_id == User.id)
+        .order_by(Review.created_at.desc())
+        .limit(min(limit, 1000))
+    )
+    if max_rating is not None:
+        stmt = stmt.where(Review.rating <= max_rating)
+    rows = (await db.execute(stmt)).all()
+    return [
+        AdminReviewOut(
+            id=review.id,
+            product_id=review.product_id,
+            product_title=title,
+            user_email=user.email,
+            author_name=user.full_name or "Cliente verificado",
+            rating=review.rating,
+            comment=review.comment,
+            created_at=review.created_at,
+        )
+        for review, title, user in rows
+    ]

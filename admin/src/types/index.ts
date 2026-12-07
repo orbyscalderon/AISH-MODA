@@ -128,6 +128,11 @@ export interface OrderItem {
   unit_price: string;
   /** True once this item's supplier fulfillment call has succeeded — retry only touches false items. */
   fulfillment_dispatched: boolean;
+  /** api_purchase | affiliate_redirect | manual_notification */
+  fulfillment_strategy?: string | null;
+  /** Set once the item was really bought from the supplier (automatically or via "mark purchased"). */
+  purchased_at?: string | null;
+  supplier_order_id?: string | null;
 }
 
 export interface Order {
@@ -141,6 +146,27 @@ export interface Order {
   total_amount: string;
   created_at: string;
   items: OrderItem[];
+  coupon_code?: string | null;
+  discount_amount?: string | null;
+  /** Sales tax added by Stripe Tax on top of total_amount. */
+  tax_amount?: string | null;
+  refunded_amount?: string | null;
+  shipping_address?: ShippingAddress | null;
+  shipped_at?: string | null;
+  delivered_at?: string | null;
+  return_requested_at?: string | null;
+  return_reason?: string | null;
+}
+
+export interface ShippingAddress {
+  full_name: string;
+  phone: string;
+  address_line1: string;
+  address_line2?: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  country: string;
 }
 
 export interface Category {
@@ -362,3 +388,47 @@ export const CREDENTIAL_FIELDS: Record<Source, CredentialFieldSpec[]> = {
   shein: [{ key: 'rapidapi_key', label: 'RapidAPI key' }],
   ebay: [{ key: 'rapidapi_key', label: 'RapidAPI key' }],
 };
+
+export interface FulfillmentQueueItem {
+  order_item_id: string;
+  order_id: string;
+  order_created_at: string;
+  order_status: OrderStatus;
+  product_id: string;
+  product_title: string;
+  source: Source;
+  external_id: string;
+  supplier_url: string | null;
+  variant_label: string;
+  sku: string;
+  image_url: string | null;
+  quantity: number;
+  unit_price: string;
+  cost_price: string;
+  fulfillment_strategy: string | null;
+  dispatch_failed: boolean;
+  shipping_address: Partial<ShippingAddress>;
+}
+
+export interface Customer {
+  id: string;
+  email: string;
+  full_name: string | null;
+  is_active: boolean;
+  is_admin: boolean;
+  is_verified: boolean;
+  created_at: string;
+  order_count: number;
+  total_spent: string;
+}
+
+export interface AdminReview {
+  id: string;
+  product_id: string;
+  product_title: string;
+  user_email: string;
+  author_name: string;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+}

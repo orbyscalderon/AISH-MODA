@@ -38,3 +38,9 @@ export const STATUS_LABELS: Record<string, string> = {
 export function titleCase(value: string): string {
   return value.replace(/(^|\s)\S/g, (c) => c.toUpperCase())
 }
+
+// Carrier-agnostic tracking page: detects USPS/UPS/FedEx/Yanwen/Cainiao/etc.
+// from the number itself (suppliers like Shein/AliExpress use many carriers).
+export function trackingUrl(trackingNumber: string): string {
+  return `https://t.17track.net/en#nums=${encodeURIComponent(trackingNumber.trim())}`
+}

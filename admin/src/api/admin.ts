@@ -1,5 +1,8 @@
 import { apiDownload, apiRequest, apiUploadFile } from './client';
 import type {
+  AdminReview,
+  Customer,
+  FulfillmentQueueItem,
   ApiLog,
   ApiLogStatus,
   AuditLog,
@@ -227,5 +230,47 @@ export function batchUpdateProducts(payload: ProductBatchPayload): Promise<Produ
   return apiRequest<ProductBatchResult>('/admin/products/batch', {
     method: 'POST',
     body: payload,
+  });
+}
+
+export function refundOrder(
+  orderId: string,
+  payload: { amount?: string; reason?: string; restock?: boolean },
+): Promise<Order> {
+  return apiRequest<Order>(`/admin/orders/${orderId}/refund`, {
+    method: 'POST',
+    body: payload,
+  });
+}
+
+export function fetchFulfillmentQueue(): Promise<FulfillmentQueueItem[]> {
+  return apiRequest<FulfillmentQueueItem[]>('/admin/fulfillment/queue');
+}
+
+export function markItemPurchased(itemId: string, supplierOrderId?: string): Promise<Order> {
+  return apiRequest<Order>(`/admin/order-items/${itemId}/mark-purchased`, {
+    method: 'POST',
+    body: { supplier_order_id: supplierOrderId ?? null },
+  });
+}
+
+export function fetchCustomers(q?: string): Promise<Customer[]> {
+  return apiRequest<Customer[]>('/admin/customers', { query: q ? { q } : {} });
+}
+
+export function fetchCustomerOrders(userId: string): Promise<Order[]> {
+  return apiRequest<Order[]>(`/admin/customers/${userId}/orders`);
+}
+
+export function updateCustomer(userId: string, patch: { is_active: boolean }): Promise<Customer> {
+  return apiRequest<Customer>(`/admin/customers/${userId}`, {
+    method: 'PATCH',
+    body: patch,
+  });
+}
+
+export function fetchReviews(maxRating?: number): Promise<AdminReview[]> {
+  return apiRequest<AdminReview[]>('/admin/reviews', {
+    query: maxRating !== undefined ? { max_rating: maxRating } : {},
   });
 }

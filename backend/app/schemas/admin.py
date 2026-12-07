@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.coupon import CouponDiscountType
 from app.models.order import OrderStatus
@@ -216,3 +216,63 @@ class DashboardSummaryOut(BaseModel):
     revenue_by_day: list[RevenueByDayOut]
     top_products: list[TopProductOut]
     revenue_by_category: list[RevenueByCategoryOut]
+
+
+class AdminRefundIn(BaseModel):
+    # None = refund everything still refundable.
+    amount: Decimal | None = Field(default=None, gt=0)
+    reason: str | None = None
+    # Put the units back in stock (only makes sense if the goods came back / never left).
+    restock: bool = False
+
+
+class MarkPurchasedIn(BaseModel):
+    supplier_order_id: str | None = Field(default=None, max_length=255)
+
+
+class FulfillmentQueueItemOut(BaseModel):
+    order_item_id: uuid.UUID
+    order_id: uuid.UUID
+    order_created_at: datetime
+    order_status: OrderStatus
+    product_id: uuid.UUID
+    product_title: str
+    source: str
+    external_id: str
+    supplier_url: str | None
+    variant_label: str
+    sku: str
+    image_url: str | None
+    quantity: int
+    unit_price: Decimal
+    cost_price: Decimal
+    fulfillment_strategy: str | None
+    dispatch_failed: bool
+    shipping_address: dict
+
+
+class CustomerOut(BaseModel):
+    id: uuid.UUID
+    email: str
+    full_name: str | None
+    is_active: bool
+    is_admin: bool
+    is_verified: bool
+    created_at: datetime
+    order_count: int
+    total_spent: Decimal
+
+
+class CustomerUpdateIn(BaseModel):
+    is_active: bool
+
+
+class AdminReviewOut(BaseModel):
+    id: uuid.UUID
+    product_id: uuid.UUID
+    product_title: str
+    user_email: str
+    author_name: str
+    rating: int
+    comment: str | None
+    created_at: datetime

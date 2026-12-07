@@ -1,0 +1,63 @@
+name: db-backup
+
+# Nightly encrypted pg_dump of the production database, kept as a workflow
+# artifact for 30 days. Needs two repository secrets (Settings -> Secrets and
+# variables -> Actions):
+#   BACKUP_DATABASE_URL  plain postgresql://user:pass@host:5432/db URL (Supabase
+#                        direct connection, port 5432 - not the 6543 pooler,
+#                        and without the +asyncpg driver suffix)
+#   BACKUP_PASSPHRASE    long random passphrase; keep a copy OUTSIDE GitHub, it
+#                        is the only way to decrypt the backups
+# Without both secrets the job is skipped, not failed.
+#
+# Restore:
+#   gpg --decrypt aish-YYYYMMDD.dump.gpg > aish.dump
+#   pg_restore --clean --no-owner -d "$TARGET_DATABASE_URL" aish.dump
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    env:
+      BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          if [ -z "$BACKUP_DATABASE_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "Backup secrets not configured - skipping."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Dump and encrypt
+        if: steps.config.outputs.enabled == 'true'
+        run: |
+          set -euo pipefail
+          name="aish-$(date -u +%Y%m%d-%H%M).dump"
+          # Same major version as the server (Postgres 17), via the official image.
+          docker run --rm -e BACKUP_DATABASE_URL postgres:17 \
+            sh -c 'pg_dump --format=custom --no-owner "$BACKUP_DATABASE_URL"' > "$name"
+          test -s "$name"
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 --output "$name.gpg" "$name"
+          rm "$name"
+          echo "BACKUP_FILE=$name.gpg" >> "$GITHUB_ENV"
+
+      - name: Upload encrypted backup
+        if: steps.config.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BACKUP_FILE }}
+          path: ${{ env.BACKUP_FILE }}
+          retention-days: 30
+          if-no-files-found: error

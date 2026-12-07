@@ -13,6 +13,7 @@ vi.mock('@/api/admin', () => ({
   fetchOrders: (...args: unknown[]) => fetchOrdersMock(...args),
   retryFulfillment: (...args: unknown[]) => retryFulfillmentMock(...args),
   updateOrder: (...args: unknown[]) => updateOrderMock(...args),
+  refundOrder: vi.fn(),
 }));
 
 function renderOrdersPage() {

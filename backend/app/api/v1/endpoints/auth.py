@@ -1,9 +1,11 @@
 import secrets
 from datetime import datetime, timedelta, timezone
 
+import uuid
+
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_admin, get_current_user
@@ -21,8 +23,13 @@ from app.core.security import (
     verify_totp_code,
 )
 from app.db.session import get_db
+from app.models.cart import Cart, CartItem
 from app.models.user import User
+from app.models.wishlist import WishlistItem
 from app.schemas.auth import (
+    ChangePasswordIn,
+    DeleteAccountIn,
+    ProfileUpdateIn,
     ForgotPasswordIn,
     ResendVerificationIn,
     ResetPasswordIn,
@@ -91,6 +98,8 @@ async def login(
     user = await db.scalar(select(User).where(User.email == form_data.username))
     if not user or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Incorrect email or password")
+    if not user.is_active:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Esta cuenta está desactivada. Contacta a soporte.")
 
     if user.is_admin and user.totp_enabled:
         if not totp_code or not verify_totp_code(decrypt_secret(user.totp_secret), totp_code):
@@ -103,6 +112,69 @@ async def login(
 @router.get("/me", response_model=UserOut)
 async def me(user: User = Depends(get_current_user)) -> User:
     return user
+
+
+@router.patch("/me", response_model=UserOut)
+async def update_me(
+    payload: ProfileUpdateIn, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+) -> User:
+    changes = payload.model_dump(exclude_unset=True)
+    if "full_name" in changes:
+        user.full_name = (changes["full_name"] or "").strip() or None
+    if "default_shipping_address" in changes:
+        user.default_shipping_address = changes["default_shipping_address"]
+    await db.commit()
+    await db.refresh(user)
+    return user
+
+
+@router.post("/change-password")
+@limiter.limit("5/minute")
+async def change_password(
+    request: Request,
+    payload: ChangePasswordIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    if not verify_password(payload.current_password, user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La contraseña actual no es correcta")
+    user.hashed_password = hash_password(payload.new_password)
+    await db.commit()
+    return {"message": "Contraseña actualizada correctamente."}
+
+
+@router.delete("/me")
+@limiter.limit("5/minute")
+async def delete_me(
+    request: Request,
+    payload: DeleteAccountIn,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Erases the customer's personal data but keeps the row: their past orders
+    still reference it and must be kept for accounting/tax records. The email is
+    replaced with a non-deliverable placeholder (freeing the real one for a new
+    sign-up), the password can never match again, and the account is disabled."""
+    if user.is_admin:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Una cuenta de administrador no se puede borrar desde aquí")
+    if not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="La contraseña no es correcta")
+
+    cart = await db.scalar(select(Cart).where(Cart.user_id == user.id))
+    if cart:
+        await db.execute(delete(CartItem).where(CartItem.cart_id == cart.id))
+        await db.delete(cart)
+    await db.execute(delete(WishlistItem).where(WishlistItem.user_id == user.id))
+
+    user.email = f"deleted-{uuid.uuid4().hex}@deleted.invalid"
+    user.full_name = None
+    user.default_shipping_address = None
+    user.hashed_password = hash_password(secrets.token_urlsafe(32))
+    user.is_active = False
+    user.password_reset_token_hash = None
+    user.email_verification_token_hash = None
+    await db.commit()
+    return {"message": "Tu cuenta fue eliminada."}
 
 
 @router.post("/forgot-password")

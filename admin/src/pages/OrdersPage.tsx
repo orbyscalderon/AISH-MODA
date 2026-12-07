@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchOrders, retryFulfillment, updateOrder } from '@/api/admin';
+import { fetchOrders, refundOrder, retryFulfillment, updateOrder } from '@/api/admin';
+import { addressLines } from '@/lib/address';
 import { useToast } from '@/context/ToastContext';
 import { Modal } from '@/components/Modal';
 import {
@@ -42,6 +43,19 @@ function formatDate(iso: string): string {
   }
 }
 
+function paidTotal(order: Order): number {
+  return Number(order.total_amount) + Number(order.tax_amount ?? 0);
+}
+
+function refundable(order: Order): number {
+  return Math.max(paidTotal(order) - Number(order.refunded_amount ?? 0), 0);
+}
+
+/** Refunds need a captured payment - anything past `pending` that isn't already fully refunded. */
+function canRefund(order: Order): boolean {
+  return order.status !== 'pending' && refundable(order) > 0.004;
+}
+
 /** Retry is only meaningful while the order is still being fulfilled and something is left to dispatch. */
 function canRetryFulfillment(order: Order): boolean {
   return (
@@ -55,12 +69,16 @@ export function OrdersPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | ''>('');
+  const [statusFilter, setStatusFilter] = useState<OrderStatus | '' | 'returns'>('');
   const [selected, setSelected] = useState<Order | null>(null);
   const [draftStatus, setDraftStatus] = useState<OrderStatus>('pending');
   const [draftTracking, setDraftTracking] = useState('');
   const [saving, setSaving] = useState(false);
   const [retrying, setRetrying] = useState(false);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundRestock, setRefundRestock] = useState(false);
+  const [refunding, setRefunding] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -80,7 +98,12 @@ export function OrdersPage() {
   }, []);
 
   const filtered = useMemo(
-    () => (statusFilter ? orders.filter((o) => o.status === statusFilter) : orders),
+    () =>
+      statusFilter === 'returns'
+        ? orders.filter((o) => o.return_requested_at)
+        : statusFilter
+          ? orders.filter((o) => o.status === statusFilter)
+          : orders,
     [orders, statusFilter],
   );
 
@@ -88,6 +111,32 @@ export function OrdersPage() {
     setSelected(order);
     setDraftStatus(order.status);
     setDraftTracking(order.tracking_number ?? '');
+    setRefundAmount('');
+    setRefundReason('');
+    setRefundRestock(false);
+  };
+
+  const handleRefund = async () => {
+    if (!selected) return;
+    const amount = refundAmount.trim();
+    const label = amount ? `$${amount}` : `el total restante ($${refundable(selected).toFixed(2)})`;
+    if (!window.confirm(`¿Reembolsar ${label} al cliente con Stripe? No se puede deshacer.`)) return;
+    setRefunding(true);
+    try {
+      const updated = await refundOrder(selected.id, {
+        ...(amount ? { amount } : {}),
+        ...(refundReason.trim() ? { reason: refundReason.trim() } : {}),
+        restock: refundRestock,
+      });
+      setOrders((prev) => prev.map((o) => (o.id === updated.id ? updated : o)));
+      setSelected(updated);
+      setRefundAmount('');
+      push('Reembolso procesado.', 'success');
+    } catch (err) {
+      push(err instanceof Error ? err.message : 'No se pudo reembolsar', 'error');
+    } finally {
+      setRefunding(false);
+    }
   };
 
   const closeModal = () => setSelected(null);
@@ -148,8 +197,12 @@ export function OrdersPage() {
       <Panel className="mb-4 flex items-end gap-3 p-4">
         <div className="w-48">
           <label className="mb-1 block text-xs font-medium text-surface-600">Status</label>
-          <Select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as OrderStatus | '')}>
+          <Select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as OrderStatus | '' | 'returns')}
+          >
             <option value="">All statuses</option>
+            <option value="returns">Devolución solicitada</option>
             {STATUSES.map((s) => (
               <option key={s} value={s}>
                 {s}
@@ -200,8 +253,10 @@ export function OrdersPage() {
                     #{order.id.slice(0, 8)}
                   </td>
                   <td className="px-4 py-2 text-xs text-surface-500">{formatDate(order.created_at)}</td>
-                  <td className="px-4 py-2">
+                  <td className="space-x-1 px-4 py-2">
                     <Badge tone={statusTone[order.status]}>{order.status}</Badge>
+                    {order.return_requested_at && <Badge tone="warning">devolución</Badge>}
+                    {Number(order.refunded_amount ?? 0) > 0 && <Badge tone="neutral">reembolsado</Badge>}
                   </td>
                   <td className="px-4 py-2 text-surface-600">{order.payment_method || '—'}</td>
                   <td className="px-4 py-2 text-surface-600">{order.tracking_number || '—'}</td>
@@ -247,6 +302,17 @@ export function OrdersPage() {
           }
         >
           <div className="space-y-4">
+            {selected.return_requested_at && (
+              <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                <p className="font-medium">
+                  Devolución solicitada el {formatDate(selected.return_requested_at)}
+                </p>
+                {selected.return_reason && <p className="mt-0.5 whitespace-pre-line">{selected.return_reason}</p>}
+                <p className="mt-1 text-xs">
+                  Responde al cliente con las instrucciones y, cuando recibas el artículo, reembolsa abajo.
+                </p>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
                 <p className="text-xs text-surface-400">{selected.user_id ? 'Customer (user id)' : 'Customer (guest)'}</p>
@@ -265,7 +331,27 @@ export function OrdersPage() {
               <div>
                 <p className="text-xs text-surface-400">Total</p>
                 <p className="font-medium text-surface-800">{formatMoney(selected.total_amount)}</p>
+                {Number(selected.discount_amount ?? 0) > 0 && (
+                  <p className="text-xs text-surface-500">
+                    Descuento {selected.coupon_code ? `(${selected.coupon_code}) ` : ''}−
+                    {formatMoney(selected.discount_amount ?? 0)}
+                  </p>
+                )}
+                {Number(selected.tax_amount ?? 0) > 0 && (
+                  <p className="text-xs text-surface-500">+ impuestos {formatMoney(selected.tax_amount ?? 0)}</p>
+                )}
+                {Number(selected.refunded_amount ?? 0) > 0 && (
+                  <p className="text-xs font-medium text-red-600">
+                    Reembolsado {formatMoney(selected.refunded_amount ?? 0)}
+                  </p>
+                )}
               </div>
+              {selected.shipping_address && (
+                <div className="col-span-2">
+                  <p className="text-xs text-surface-400">Enviar a</p>
+                  <p className="text-surface-700">{addressLines(selected.shipping_address).join(' · ')}</p>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-4 border-t border-surface-100 pt-4">
@@ -303,6 +389,7 @@ export function OrdersPage() {
                     <th className="pb-1 font-medium text-right">Unit price</th>
                     <th className="pb-1 font-medium text-right">Subtotal</th>
                     <th className="pb-1 font-medium text-right">Fulfillment</th>
+                    <th className="pb-1 font-medium text-right">Compra</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-surface-100">
@@ -319,11 +406,65 @@ export function OrdersPage() {
                           {item.fulfillment_dispatched ? 'Despachado' : 'Pendiente'}
                         </Badge>
                       </td>
+                      <td className="py-1.5 text-right">
+                        {item.purchased_at ? (
+                          <span title={item.supplier_order_id ?? undefined}>
+                            <Badge tone="success">Comprado</Badge>
+                            {item.supplier_order_id && (
+                              <span className="ml-1 font-mono text-surface-500">{item.supplier_order_id}</span>
+                            )}
+                          </span>
+                        ) : (
+                          <Badge tone="warning">Por comprar</Badge>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+
+            {canRefund(selected) && (
+              <div className="border-t border-surface-100 pt-4">
+                <p className="mb-2 text-xs font-medium text-surface-600">
+                  Reembolso (disponible: {formatMoney(refundable(selected))})
+                </p>
+                <div className="grid grid-cols-3 gap-3">
+                  <Input
+                    aria-label="Monto a reembolsar"
+                    inputMode="decimal"
+                    placeholder={`Total: ${refundable(selected).toFixed(2)}`}
+                    value={refundAmount}
+                    onChange={(e) => setRefundAmount(e.target.value)}
+                  />
+                  <div className="col-span-2">
+                    <Input
+                      aria-label="Motivo del reembolso"
+                      placeholder="Motivo (interno, opcional)"
+                      value={refundReason}
+                      onChange={(e) => setRefundReason(e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="mt-2 flex items-center justify-between gap-3">
+                  <label className="flex items-center gap-2 text-xs text-surface-600">
+                    <input
+                      type="checkbox"
+                      checked={refundRestock}
+                      onChange={(e) => setRefundRestock(e.target.checked)}
+                    />
+                    Devolver las unidades al stock
+                  </label>
+                  <Button variant="danger" size="sm" onClick={handleRefund} disabled={refunding}>
+                    {refunding && <Spinner className="h-3.5 w-3.5" />}
+                    {refundAmount.trim() ? 'Reembolsar monto' : 'Reembolsar todo'}
+                  </Button>
+                </div>
+                <p className="mt-1 text-xxs text-surface-400">
+                  Deja el monto vacío para reembolsar todo. Un reembolso total de un pedido no enviado lo cancela.
+                </p>
+              </div>
+            )}
           </div>
         </Modal>
       )}

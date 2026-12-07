@@ -5,11 +5,27 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
+if settings.SENTRY_DSN:
+    import sentry_sdk
+    from sentry_sdk.integrations.celery import CeleryIntegration
+
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        environment=settings.SENTRY_ENVIRONMENT,
+        integrations=[CeleryIntegration()],
+        send_default_pii=False,
+    )
+
 celery_app = Celery(
     "aish",
     broker=settings.REDIS_URL,
     backend=settings.REDIS_URL,
-    include=["app.tasks.sync_products", "app.tasks.sync_stock", "app.tasks.abandoned_carts"],
+    include=[
+        "app.tasks.sync_products",
+        "app.tasks.sync_stock",
+        "app.tasks.abandoned_carts",
+        "app.tasks.fulfillment",
+    ],
 )
 
 celery_app.conf.update(
@@ -40,5 +56,10 @@ celery_app.conf.beat_schedule = {
     "abandoned-cart-reminders-hourly": {
         "task": "app.tasks.abandoned_carts.send_abandoned_cart_reminders",
         "schedule": crontab(minute=30),
+    },
+    # No-op unless AUTO_DELIVER_AFTER_DAYS > 0.
+    "auto-deliver-shipped-orders-daily": {
+        "task": "app.tasks.fulfillment.auto_deliver_shipped_orders",
+        "schedule": crontab(hour=4, minute=0),
     },
 }

@@ -1,6 +1,8 @@
 import re
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.schemas.order import ShippingAddress
 
 
 def validate_password_strength(value: str) -> str:
@@ -67,3 +69,22 @@ class TotpSetupOut(BaseModel):
 
 class TotpCodeIn(BaseModel):
     code: str
+
+
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str
+
+    @field_validator("new_password")
+    @classmethod
+    def _check_password(cls, v: str) -> str:
+        return validate_password_strength(v)
+
+
+class ProfileUpdateIn(BaseModel):
+    full_name: str | None = Field(default=None, max_length=255)
+    default_shipping_address: ShippingAddress | None = None
+
+
+class DeleteAccountIn(BaseModel):
+    password: str

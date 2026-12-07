@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.db.session import get_db
+from app.models.category import Category
 from app.models.product import Product, ProductStatus
 
 router = APIRouter()
@@ -20,6 +21,10 @@ STATIC_ENTRIES = [
     ("/", "daily", "1.0"),
     ("/login", "monthly", "0.3"),
     ("/register", "monthly", "0.3"),
+    ("/shipping", "monthly", "0.4"),
+    ("/returns", "monthly", "0.4"),
+    ("/faq", "monthly", "0.4"),
+    ("/contact", "yearly", "0.3"),
     ("/terms", "yearly", "0.2"),
     ("/privacy", "yearly", "0.2"),
 ]
@@ -39,6 +44,12 @@ async def sitemap(db: AsyncSession = Depends(get_db)) -> Response:
     freqs = [freq for _, freq, _ in STATIC_ENTRIES]
     priorities = [pr for _, _, pr in STATIC_ENTRIES]
     lastmods = [today] * len(STATIC_ENTRIES)
+
+    for (slug,) in await db.execute(select(Category.slug)):
+        urls.append(f"{base_url}/category/{slug}")
+        freqs.append("daily")
+        priorities.append("0.9")
+        lastmods.append(today)
 
     stmt = select(Product.id, Product.updated_at).where(Product.status == ProductStatus.active)
     for product_id, updated_at in await db.execute(stmt):

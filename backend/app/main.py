@@ -11,6 +11,18 @@ from app.core.rate_limit import limiter
 
 settings = get_settings()
 
+if settings.SENTRY_DSN:
+    # Imported lazily so the dependency is only needed where it's switched on.
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=settings.SENTRY_DSN,
+        environment=settings.SENTRY_ENVIRONMENT,
+        traces_sample_rate=0.1,
+        # Never ship customer emails/addresses/request bodies to Sentry.
+        send_default_pii=False,
+    )
+
 app = FastAPI(title=settings.PROJECT_NAME)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
