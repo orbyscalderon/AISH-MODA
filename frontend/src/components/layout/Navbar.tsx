@@ -43,13 +43,13 @@ export function Navbar() {
           <Link to="/" className="link-underline hover:text-blush-600">
             Catálogo
           </Link>
-          <Link to="/category/dresses" className="link-underline hover:text-blush-600">
+          <Link to="/category/moda-femenina-vestidos" className="link-underline hover:text-blush-600">
             Vestidos
           </Link>
-          <Link to="/category/beauty" className="link-underline hover:text-blush-600">
+          <Link to="/category/belleza" className="link-underline hover:text-blush-600">
             Belleza
           </Link>
-          <Link to="/category/bags" className="link-underline hover:text-blush-600">
+          <Link to="/category/accesorios-bolsos" className="link-underline hover:text-blush-600">
             Bolsos
           </Link>
         </nav>
@@ -154,13 +154,13 @@ export function Navbar() {
             <Link to="/" onClick={() => setMenuOpen(false)}>
               Catálogo
             </Link>
-            <Link to="/category/dresses" onClick={() => setMenuOpen(false)}>
+            <Link to="/category/moda-femenina-vestidos" onClick={() => setMenuOpen(false)}>
               Vestidos
             </Link>
-            <Link to="/category/beauty" onClick={() => setMenuOpen(false)}>
+            <Link to="/category/belleza" onClick={() => setMenuOpen(false)}>
               Belleza
             </Link>
-            <Link to="/category/bags" onClick={() => setMenuOpen(false)}>
+            <Link to="/category/accesorios-bolsos" onClick={() => setMenuOpen(false)}>
               Bolsos
             </Link>
             {!isAuthenticated && (

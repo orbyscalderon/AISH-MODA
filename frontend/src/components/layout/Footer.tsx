@@ -16,13 +16,13 @@ export function Footer() {
           <h4 className="text-xs font-semibold uppercase tracking-wide text-ink-400">Comprar</h4>
           <ul className="mt-3 space-y-2 text-sm text-ink-600">
             <li>
-              <Link to="/category/dresses" className="hover:text-blush-600">Vestidos</Link>
+              <Link to="/category/moda-femenina-vestidos" className="hover:text-blush-600">Vestidos</Link>
             </li>
             <li>
-              <Link to="/category/beauty" className="hover:text-blush-600">Belleza</Link>
+              <Link to="/category/belleza" className="hover:text-blush-600">Belleza</Link>
             </li>
             <li>
-              <Link to="/category/bags" className="hover:text-blush-600">Bolsos</Link>
+              <Link to="/category/accesorios-bolsos" className="hover:text-blush-600">Bolsos</Link>
             </li>
           </ul>
         </div>

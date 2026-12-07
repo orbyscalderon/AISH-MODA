@@ -8,6 +8,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
 from app.db.session import get_db
+from app.models.category import Category
 from app.models.product import Product, ProductSource, ProductStatus, ProductVariant
 from app.models.review import Review
 from app.models.user import User
@@ -15,6 +16,21 @@ from app.schemas.product import ProductOut
 from app.schemas.review import ReviewIn, ReviewOut, ReviewSummaryOut
 
 router = APIRouter()
+
+
+async def _category_with_descendants(db: AsyncSession, category_id: uuid.UUID) -> set[uuid.UUID]:
+    children_of: dict[uuid.UUID, list[uuid.UUID]] = {}
+    for cat_id, parent_id in await db.execute(select(Category.id, Category.parent_id)):
+        if parent_id:
+            children_of.setdefault(parent_id, []).append(cat_id)
+    ids = {category_id}
+    pending = [category_id]
+    while pending:
+        for child in children_of.get(pending.pop(), []):
+            if child not in ids:
+                ids.add(child)
+                pending.append(child)
+    return ids
 
 
 @router.get("", response_model=list[ProductOut])
@@ -41,7 +57,10 @@ async def list_products(
     if q:
         stmt = stmt.where(Product.title.ilike(f"%{q}%"))
     if category_id:
-        stmt = stmt.where(Product.category_id == category_id)
+        # A parent category ("Vestidos") also shows everything in its
+        # subcategories ("Vestidos de Noche", ...) - products are usually filed
+        # under the most specific one.
+        stmt = stmt.where(Product.category_id.in_(await _category_with_descendants(db, category_id)))
     if brand:
         stmt = stmt.where(Product.brand.ilike(brand))
     if source:
